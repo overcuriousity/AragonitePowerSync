@@ -6,6 +6,13 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class ServerClientTest {
+    @Test public void enrollmentKeepsASignedInIdentityAndNeedsNoBooxAccount() throws Exception {
+        org.json.JSONObject signedIn=ServerClient.enrollBody("CODE1234","inst","dev","Go103","uid_1");
+        assertEquals("uid_1",signedIn.getString("nativeUid"));assertTrue(signedIn.getBoolean("preserveNativeIdentity"));
+        org.json.JSONObject signedOut=ServerClient.enrollBody("CODE1234","inst","dev","Go103","");
+        assertEquals("",signedOut.getString("nativeUid"));assertFalse(signedOut.getBoolean("preserveNativeIdentity"));
+        assertEquals("CODE1234",signedOut.getString("code"));assertEquals("Go103",signedOut.getString("model"));
+    }
     @Test public void boundedErrorPrefixLeavesTrailingBytesUnread() throws Exception {
         byte[] bytes=new byte[5000];for(int i=0;i<bytes.length;i++)bytes[i]=(byte)i;
         ByteArrayInputStream in=new ByteArrayInputStream(bytes);
