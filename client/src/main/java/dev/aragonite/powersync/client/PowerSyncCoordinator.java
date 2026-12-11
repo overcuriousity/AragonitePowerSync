@@ -170,7 +170,7 @@ final class PowerSyncCoordinator {
     void resumeConnection() {
         run(R.string.progress_connecting, () -> {
             controller.resumeConnection();
-            message = text(R.string.connection_complete);
+            message = text(R.string.connection_complete) + blockerResumeNote();
         }, true);
     }
     void enableSync() { run(R.string.progress_enabling, () -> { controller.enableSync(); message = text(R.string.sync_enabled); }, false); }
@@ -191,12 +191,19 @@ final class PowerSyncCoordinator {
     void resumeFromSuspension() {
         run(R.string.progress_connecting, () -> {
             boolean observed = controller.resumeFromSuspension();
-            message = text(observed ? R.string.resume_complete_sync_observed : R.string.connection_complete);
-            JSONObject journal = controller.state.read("transition");
-            String blocker = journal == null ? "" : journal.optString("blockerResume");
-            if ("failed".equals(blocker)) message += "\n" + text(R.string.resume_blocker_failed);
-            else if ("needs_permission".equals(blocker)) message += "\n" + text(R.string.resume_blocker_needs_permission);
+            message = text(observed ? R.string.resume_complete_sync_observed : R.string.connection_complete) + blockerResumeNote();
         }, true);
+    }
+    /** The resume's blocker outcome from the journal, as an extra line; empty when it came back or wasn't on. */
+    private String blockerResumeNote() throws Exception {
+        JSONObject journal = controller.state.read("transition");
+        String blocker = journal == null ? "" : journal.optString("blockerResume");
+        return switch (blocker) {
+            case "failed" -> "\n" + text(R.string.resume_blocker_failed);
+            case "needs_permission" -> "\n" + text(R.string.resume_blocker_needs_permission);
+            case "left_changed" -> "\n" + text(R.string.resume_blocker_left_changed);
+            default -> "";
+        };
     }
     void endSuspension() {
         run(R.string.progress_checking, () -> { controller.endSuspension(); message = text(R.string.suspension_ended); }, false, this::clearServerFlags);
@@ -259,7 +266,10 @@ final class PowerSyncCoordinator {
                 JSONObject plan = controller.endpointPlan();
                 count = plan.getJSONArray("changes").length();
                 String host = plan.optString("resolverHost", "");
-                if (!host.equals(controller.privacy().optString("serverResolverHost"))) controller.updatePrivacy("serverResolverHost", host);
+                if (!host.equals(controller.privacy().optString("serverResolverHost"))) {
+                    controller.updatePrivacy("serverResolverHost", host);
+                    closeOrphanedShop(); // a changed or removed resolver no longer carries the shop
+                }
             }
             catch (Exception e) { failure = error(e); }
             int result = count; String problem = failure;

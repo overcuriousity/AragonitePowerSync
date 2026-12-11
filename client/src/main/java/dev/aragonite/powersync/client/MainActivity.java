@@ -185,6 +185,8 @@ public final class MainActivity extends Activity implements PowerSyncCoordinator
                 button(R.string.button_refresh_status, coordinator::refresh);
             }
         }
+        // Manage connection is only linked from the connected home; elsewhere the blocker's Off lives here.
+        if (state.screen != ConnectionState.Screen.CONNECTED) privacy(state);
         button(R.string.troubleshooting, () -> navigate("troubleshoot"));
     }
     private void manage(ConnectionState state) {
@@ -195,19 +197,25 @@ public final class MainActivity extends Activity implements PowerSyncCoordinator
             button(R.string.suspend_for_feedback, () -> showPrompt(new PowerSyncCoordinator.Prompt("suspend", null)));
         }
         if (state.canRestore) returnButton(state);
-        if (state.screen == ConnectionState.Screen.CONNECTED) privacy();
+        privacy(state);
         button(R.string.technical_details, () -> navigate("details"));
     }
-    private void privacy() {
+    // The firmware switch, Turn on and the shop need a verified connection. A blocker that is on keeps
+    // its status, Off, the manual undo and the grant command on every screen: Off works offline.
+    private void privacy(ConnectionState state) {
         JSONObject p = coordinator.privacyStatus;
-        // Firmware: the data host only; its own prompt explains the restart.
-        boolean firmware = p.optBoolean("firmware");
-        text(R.string.firmware_switch);
-        text(firmware ? R.string.firmware_state_on : R.string.firmware_state_off);
-        button(firmware ? R.string.firmware_turn_off : R.string.firmware_turn_on, () -> showPrompt(new PowerSyncCoordinator.Prompt("firmware", !firmware)));
+        boolean connected = state.screen == ConnectionState.Screen.CONNECTED;
+        boolean on = !p.isNull("blockerHost") && p.has("blockerHost");
+        if (!connected && !on) return;
+        if (connected) {
+            // Firmware: the data host only; its own prompt explains the restart.
+            boolean firmware = p.optBoolean("firmware");
+            text(R.string.firmware_switch);
+            text(firmware ? R.string.firmware_state_on : R.string.firmware_state_off);
+            button(firmware ? R.string.firmware_turn_off : R.string.firmware_turn_on, () -> showPrompt(new PowerSyncCoordinator.Prompt("firmware", !firmware)));
+        }
         // Blocker: Private DNS as the system reports it.
         text(R.string.blocker_switch);
-        boolean on = !p.isNull("blockerHost") && p.has("blockerHost");
         String resolver = p.optString("serverResolverHost", "");
         if (p.optBoolean("changedOutside")) text(R.string.blocker_changed_outside);
         String mode = p.isNull("mode") ? getString(R.string.blocker_live_none) : p.optString("mode");
@@ -237,7 +245,7 @@ public final class MainActivity extends Activity implements PowerSyncCoordinator
                 button(R.string.open_network_settings, () -> startActivity(new Intent(Settings.ACTION_WIRELESS_SETTINGS)));
                 grantCommand();
             }
-            if (PrivateDns.isServerResolver(p.optString("blockerHost"), resolver)) {
+            if (connected && PrivateDns.isServerResolver(p.optString("blockerHost"), resolver)) {
                 boolean shop = p.optBoolean("shop");
                 text(R.string.shop_switch);
                 text(shop ? R.string.shop_state_on : R.string.shop_state_off);

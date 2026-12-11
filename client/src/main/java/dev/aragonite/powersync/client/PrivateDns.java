@@ -149,9 +149,76 @@ final class PrivateDns {
         && java.util.Objects.equals(specifierBefore, s.get(SPECIFIER));
   }
 
-  /** Suspend resumes the blocker only after an exact restore, never over a manual change. */
-  static String resumeHostAfter(Restore r, JSONObject saved) {
-    return r == Restore.RESTORED && saved != null ? saved.optString("host", null) : null;
+  /** What Resume needs: the blocker host and the exact values Suspend's restore wrote. */
+  interface ResumeRecord {
+    /** {@code {"host","mode","specifier"}} (the shape of the saved values), or null. */
+    JSONObject get() throws Exception;
+
+    /** {@code set(null)} removes the record. */
+    void set(JSONObject value) throws Exception;
+  }
+
+  interface Enabler {
+    void enable(String host) throws Exception;
+  }
+
+  /** True when Private DNS holds exactly the mode and specifier in {@code values}. */
+  static boolean liveEquals(Settings s, JSONObject values) {
+    if (values == null || !values.has("mode") || !values.has("specifier")) return false;
+    String mode = values.isNull("mode") ? null : values.optString("mode");
+    String specifier = values.isNull("specifier") ? null : values.optString("specifier");
+    return java.util.Objects.equals(mode, s.get(MODE))
+        && java.util.Objects.equals(specifier, s.get(SPECIFIER));
+  }
+
+  /**
+   * Suspend's Private DNS step. The record is saved before the restore, so a crash right after
+   * an exact restore still resumes the blocker: the retry finds the record and Private DNS
+   * holding exactly the saved values, and counts that as restored. Any other outcome (a manual
+   * change, or a restore that needs the manual steps) drops the record again.
+   */
+  static Restore suspendRestore(Settings s, JSONObject saved, ResumeRecord record)
+      throws Exception {
+    if (saved == null) return Restore.NOTHING_SAVED;
+    JSONObject earlier = record.get();
+    boolean alreadyRestored =
+        earlier != null
+            && saved.optString("host").equals(earlier.optString("host"))
+            && liveEquals(s, earlier)
+            && liveEquals(s, saved);
+    record.set(new JSONObject(saved.toString()));
+    Restore r = restoreOrManual(s, saved);
+    if (r == Restore.LEFT_CHANGED && alreadyRestored) r = Restore.RESTORED;
+    if (r != Restore.RESTORED) record.set(null);
+    return r;
+  }
+
+  /**
+   * Resume's Private DNS step. Turns the blocker back on only while Private DNS still holds
+   * exactly what Suspend restored; a change made by hand during the suspension is left alone.
+   * The record is consumed on every path, so it can never turn the blocker on later. Returns the
+   * journal note, or null when there was nothing to resume.
+   */
+  static String resumeBlocker(Settings s, ResumeRecord record, Enabler enabler) throws Exception {
+    JSONObject r = record.get();
+    if (r == null) return null;
+    try {
+      if (!liveEquals(s, r)) return "left_changed";
+      if (!s.canWrite()) return "needs_permission";
+      try {
+        enabler.enable(r.getString("host"));
+        return "resumed";
+      } catch (Exception e) {
+        return "failed";
+      }
+    } finally {
+      record.set(null);
+    }
+  }
+
+  /** The shop is re-sent only while the blocker is live on the server's resolver. */
+  static boolean shopLive(JSONObject privacy, Settings s) {
+    return shopStays(privacy) && live(s, privacy.optString("blockerHost")) == Live.BLOCKER;
   }
 
   /** The shop allowance only makes sense while the blocker points at the server's resolver. */

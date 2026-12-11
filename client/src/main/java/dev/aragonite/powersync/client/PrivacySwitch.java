@@ -14,6 +14,13 @@ final class PrivacySwitch {
 
     private PrivacySwitch() {}
 
+    /** A server without {@code /device/access} answers 404 or 405: say to update it, not "HTTP 404". */
+    static UserError accessError(UserError e) {
+        boolean missing = e.message == R.string.error_server_http_status && e.args.length == 1
+            && (Integer.valueOf(404).equals(e.args[0]) || Integer.valueOf(405).equals(e.args[0]));
+        return missing ? new UserError(R.string.error_server_lacks_privacy_switches) : e;
+    }
+
     /** Server first; on device failure revert the server flag (best effort) and rethrow. */
     static void setFirmware(boolean allowed, Server server, Device device) throws Exception {
         setFirmware(allowed, server, null, device);

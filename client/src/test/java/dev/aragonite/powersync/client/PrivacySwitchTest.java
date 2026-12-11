@@ -134,4 +134,16 @@ public class PrivacySwitchTest {
         }
         assertEquals(List.of("server firmware=true", "get false", "save true", "server firmware=false"), calls);
     }
+
+    @Test
+    public void accessMissingOnTheServerSaysToUpdateIt() {
+        assertEquals(R.string.error_server_lacks_privacy_switches,
+            PrivacySwitch.accessError(new UserError(R.string.error_server_http_status, 404)).message);
+        assertEquals(R.string.error_server_lacks_privacy_switches,
+            PrivacySwitch.accessError(new UserError(R.string.error_server_http_status, 405)).message);
+        UserError other = new UserError(R.string.error_server_http_status, 500);
+        assertSame(other, PrivacySwitch.accessError(other));
+        UserError conflict = new UserError(R.string.error_this_server_is_linked_to_a_different);
+        assertSame(conflict, PrivacySwitch.accessError(conflict));
+    }
 }

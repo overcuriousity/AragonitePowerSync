@@ -300,13 +300,135 @@ public class PrivateDnsTest {
     assertEquals(PrivateDns.Live.BLOCKER, PrivateDns.live(s, "a.example"));
   }
 
+  /** The privacy file's resume record; every change is logged into the shared settings log. */
+  static class FakeRecord implements PrivateDns.ResumeRecord {
+    JSONObject value;
+    final List<String> log;
+    boolean failSet;
+
+    FakeRecord(JSONObject initial, List<String> log) { value = initial; this.log = log; }
+
+    public JSONObject get() { return value; }
+
+    public void set(JSONObject v) {
+      log.add("record=" + (v == null ? "none" : v.optString("host")));
+      if (failSet) throw new IllegalStateException("record write failed");
+      value = v;
+    }
+  }
+
   @Test
   public void onlyAnExactRestoreResumesTheBlocker() throws Exception {
-    JSONObject saved = new JSONObject().put("mode", JSONObject.NULL).put("specifier", JSONObject.NULL).put("host", "a.example");
-    assertEquals("a.example", PrivateDns.resumeHostAfter(PrivateDns.Restore.RESTORED, saved));
-    assertNull(PrivateDns.resumeHostAfter(PrivateDns.Restore.LEFT_CHANGED, saved));
-    assertNull(PrivateDns.resumeHostAfter(PrivateDns.Restore.NEEDS_MANUAL, saved));
-    assertNull(PrivateDns.resumeHostAfter(PrivateDns.Restore.RESTORED, null));
+    FakeSettings s = new FakeSettings();
+    s.values.put(PrivateDns.MODE, "opportunistic");
+    JSONObject saved = PrivateDns.saved(s, "a.example");
+    PrivateDns.enable(s, "a.example");
+    s.log.clear();
+    FakeRecord r = new FakeRecord(null, s.log);
+    assertEquals(PrivateDns.Restore.RESTORED, PrivateDns.suspendRestore(s, saved, r));
+    // Saved before the restore writes anything.
+    assertEquals(Arrays.asList("record=a.example", "mode=opportunistic", "specifier=null"), s.log);
+    assertEquals("opportunistic", r.value.getString("mode"));
+    assertTrue(r.value.isNull("specifier"));
+
+    FakeSettings m = new FakeSettings();
+    JSONObject saved2 = PrivateDns.saved(m, "a.example");
+    PrivateDns.enable(m, "a.example");
+    m.values.put(PrivateDns.MODE, "off"); // changed by hand before suspending
+    FakeRecord r2 = new FakeRecord(null, m.log);
+    assertEquals(PrivateDns.Restore.LEFT_CHANGED, PrivateDns.suspendRestore(m, saved2, r2));
+    assertNull(r2.value);
+
+    FakeSettings n = new FakeSettings();
+    JSONObject saved3 = PrivateDns.saved(n, "a.example");
+    PrivateDns.enable(n, "a.example");
+    n.canWrite = false;
+    FakeRecord r3 = new FakeRecord(null, n.log);
+    assertEquals(PrivateDns.Restore.NEEDS_MANUAL, PrivateDns.suspendRestore(n, saved3, r3));
+    assertNull(r3.value);
+    assertEquals(PrivateDns.Restore.NOTHING_SAVED, PrivateDns.suspendRestore(n, null, r3));
+  }
+
+  @Test
+  public void aSuspendRetryAfterACrashStillResumes() throws Exception {
+    FakeSettings s = new FakeSettings();
+    s.values.put(PrivateDns.MODE, "off");
+    JSONObject saved = PrivateDns.saved(s, "a.example");
+    PrivateDns.enable(s, "a.example");
+    FakeRecord r = new FakeRecord(null, s.log);
+    PrivateDns.suspendRestore(s, saved, r);
+    // The app died before the baseline dropped privateDns: the retry finds the restore done.
+    assertEquals(PrivateDns.Restore.RESTORED, PrivateDns.suspendRestore(s, saved, r));
+    assertEquals("a.example", r.value.getString("host"));
+    // Without the earlier record the same live values count as a manual change.
+    FakeRecord fresh = new FakeRecord(null, s.log);
+    assertEquals(PrivateDns.Restore.LEFT_CHANGED, PrivateDns.suspendRestore(s, saved, fresh));
+    assertNull(fresh.value);
+    // A record for another host does not count either.
+    FakeRecord other = new FakeRecord(new JSONObject(saved.toString()).put("host", "b.example"), s.log);
+    assertEquals(PrivateDns.Restore.LEFT_CHANGED, PrivateDns.suspendRestore(s, saved, other));
+    assertNull(other.value);
+  }
+
+  private static JSONObject record(String mode, String specifier) throws Exception {
+    return new JSONObject().put("host", "a.example")
+        .put("mode", mode == null ? JSONObject.NULL : mode)
+        .put("specifier", specifier == null ? JSONObject.NULL : specifier);
+  }
+
+  @Test
+  public void resumeReenablesOnlyOverTheRestoredValues() throws Exception {
+    FakeSettings s = new FakeSettings();
+    s.values.put(PrivateDns.MODE, "off");
+    List<String> enabled = new ArrayList<>();
+    FakeRecord r = new FakeRecord(record("off", null), s.log);
+    assertEquals("resumed", PrivateDns.resumeBlocker(s, r, enabled::add));
+    assertEquals(Arrays.asList("a.example"), enabled);
+    assertNull(r.value);
+    assertNull(PrivateDns.resumeBlocker(s, r, enabled::add));
+    assertEquals(1, enabled.size());
+  }
+
+  @Test
+  public void resumeConsumesTheRecordOnEveryPath() throws Exception {
+    List<String> enabled = new ArrayList<>();
+    // Changed by hand during the suspension: left alone.
+    FakeSettings m = new FakeSettings();
+    m.values.put(PrivateDns.MODE, "hostname");
+    m.values.put(PrivateDns.SPECIFIER, "mine.example");
+    FakeRecord r = new FakeRecord(record("off", null), m.log);
+    assertEquals("left_changed", PrivateDns.resumeBlocker(m, r, enabled::add));
+    assertNull(r.value);
+    assertEquals("mine.example", m.get(PrivateDns.SPECIFIER));
+    // A record without the restored values (never verified) is never re-enabled.
+    FakeSettings o = new FakeSettings();
+    FakeRecord legacy = new FakeRecord(new JSONObject().put("host", "a.example"), o.log);
+    assertEquals("left_changed", PrivateDns.resumeBlocker(o, legacy, enabled::add));
+    assertNull(legacy.value);
+    // No permission.
+    FakeSettings p = new FakeSettings();
+    p.canWrite = false;
+    FakeRecord rp = new FakeRecord(record(null, null), p.log);
+    assertEquals("needs_permission", PrivateDns.resumeBlocker(p, rp, enabled::add));
+    assertNull(rp.value);
+    // The enable step fails.
+    FakeRecord rf = new FakeRecord(record(null, null), p.log);
+    p.canWrite = true;
+    assertEquals("failed", PrivateDns.resumeBlocker(p, rf, h -> { throw new IllegalStateException("x"); }));
+    assertNull(rf.value);
+    assertTrue(enabled.isEmpty());
+  }
+
+  @Test
+  public void shopIsResentOnlyBehindALiveBlocker() throws Exception {
+    JSONObject p = new JSONObject().put("shop", true).put("blockerHost", "dns.example").put("serverResolverHost", "dns.example");
+    FakeSettings s = new FakeSettings();
+    PrivateDns.enable(s, "dns.example");
+    assertTrue(PrivateDns.shopLive(p, s));
+    s.values.put(PrivateDns.MODE, "off");
+    assertFalse(PrivateDns.shopLive(p, s));
+    s.values.put(PrivateDns.MODE, "hostname");
+    assertFalse(PrivateDns.shopLive(new JSONObject(p.toString()).put("serverResolverHost", "other.example"), s));
   }
 
   @Test

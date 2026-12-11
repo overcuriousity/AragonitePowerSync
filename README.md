@@ -40,13 +40,17 @@ switching it. Updating firmware also needs the firmware hosts reachable.
 **Block BOOX on this tablet** sets Android Private DNS to the server's resolver so
 other `boox.com` lookups fail. Grant the permission once over USB with
 `adb shell pm grant dev.aragonite.powersync.client android.permission.WRITE_SECURE_SETTINGS`,
-or set Private DNS to the resolver host by hand in Android settings. Turning the
-blocker off restores your previous Private DNS values offline, without the server.
-Return and Suspend turn it off first; Resume turns it back on, unless Private DNS
-was changed by hand in the meantime (PowerSync never overwrites a manual change). Turn the blocker off
-before uninstalling PowerSync; if the tablet has no network afterwards, run
+or set Private DNS to the resolver host by hand in Android settings. A blocker set
+by hand is yours to undo: Return and Suspend don't turn it off, so turn it off in
+Android settings before returning to BOOX. Turning the blocker off restores your
+previous Private DNS values offline, without the server; Off is shown on every
+screen while the blocker is on. Return and Suspend turn it off first; Resume turns
+it back on, unless Private DNS was changed by hand before or during the suspension
+(PowerSync never overwrites a manual change). Turn the blocker off before
+uninstalling PowerSync; if the tablet has no network afterwards, run
 `adb shell settings put global private_dns_mode off`. Server setup and resolver
-details: [BOOX guide](../AragoniteAlexandriaServer/docs/guide/boox.md).
+details: the [BOOX guide](../AragoniteAlexandriaServer/docs/guide/boox.md)
+(`docs/guide/boox.md` in AragoniteAlexandriaServer).
 Never uninstall or clear data to work around a signature mismatch.
 Only a build signed with the owner's key (the `client.properties` above, created
 once and kept) is installed on a tablet. A debug-signed build cannot be upgraded in

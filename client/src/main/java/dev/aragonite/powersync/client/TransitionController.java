@@ -56,8 +56,8 @@ final class TransitionController {
   JSONObject actual=nativeIO.flags();
   if(!"true".equals(actual.optString("notes"))||!"true".equals(actual.optString("reader")))throw new UserError(R.string.error_sync_readback);
  }
- JSONObject enroll(String base,String code)throws Exception {nativeIO.requireKsyncAvailable();JSONObject journal=state.read("transition");if(journal!=null&&!java.util.Set.of("restored").contains(journal.optString("phase")))throw new UserError(R.string.error_return_to_the_previous_server_before_enrolling);String install=state.installationId();String id=nativeIO.read(NativeBridge.SYSTEM).optString("deviceUniqueId","");if(id.isEmpty())id=android.provider.Settings.Secure.getString(context.getContentResolver(),android.provider.Settings.Secure.ANDROID_ID);if(id==null||id.isEmpty())throw new UserError(R.string.error_native_device_identity_unavailable);JSONObject originalAccount=nativeIO.account();String owner=originalAccount.optBoolean("loggedIn")?originalAccount.getString("uid"):"";JSONObject p=EndpointProfile.validate(base,ServerClient.redeem(base,code,install,id,owner));if(!owner.isEmpty()&&!owner.equals(p.getString("nativeUid")))throw new UserError(R.string.error_server_did_not_preserve_your_boox_library);p.put("enrollmentAccount",originalAccount).put("enrollmentReady",true);state.write("profile",p);return new JSONObject().put("serverURL",base).put("libraryId",p.getString("libraryId")).put("ready",true);}
- void connect()throws Exception {storage();nativeIO.requireKsyncAvailable();JSONObject profile=state.read("profile");if(profile==null)throw new UserError(R.string.error_enroll_this_device_first);JSONObject journal=state.read("transition");if(journal!=null&&!java.util.Set.of("restored","suspended").contains(journal.optString("phase")))throw new UserError(R.string.error_a_transition_already_exists_use_return_to);boolean resumed=journal!=null&&"suspended".equals(journal.optString("phase"));JSONObject enrollmentAccount=profile.optJSONObject("enrollmentAccount");if(enrollmentAccount==null)throw new UserError(R.string.error_enroll_again_to_preserve_your_existing_boox);if(!NativeBridge.canonical(enrollmentAccount).equals(NativeBridge.canonical(nativeIO.account())))throw new UserError(R.string.error_your_boox_account_changed_after_enrollment_enroll);JSONObject current=nativeIO.read(NativeBridge.CLUSTER);String id=profile.getJSONObject("cluster").getString("clusterId");
+ JSONObject enroll(String base,String code)throws Exception {nativeIO.requireKsyncAvailable();JSONObject journal=state.read("transition");if(journal!=null&&!java.util.Set.of("restored").contains(journal.optString("phase")))throw new UserError(R.string.error_return_to_the_previous_server_before_enrolling);String install=state.installationId();String id=nativeIO.read(NativeBridge.SYSTEM).optString("deviceUniqueId","");if(id.isEmpty())id=android.provider.Settings.Secure.getString(context.getContentResolver(),android.provider.Settings.Secure.ANDROID_ID);if(id==null||id.isEmpty())throw new UserError(R.string.error_native_device_identity_unavailable);JSONObject originalAccount=nativeIO.account();String owner=originalAccount.optBoolean("loggedIn")?originalAccount.getString("uid"):"";JSONObject p=EndpointProfile.validate(base,ServerClient.redeem(base,code,install,id,owner));if(!owner.isEmpty()&&!owner.equals(p.getString("nativeUid")))throw new UserError(R.string.error_server_did_not_preserve_your_boox_library);p.put("enrollmentAccount",originalAccount).put("enrollmentReady",true);state.write("profile",p);updatePrivacy("serverResolverHost","");resumeRecord().set(null);return new JSONObject().put("serverURL",base).put("libraryId",p.getString("libraryId")).put("ready",true);}
+ void connect()throws Exception {storage();nativeIO.requireKsyncAvailable();JSONObject profile=state.read("profile");if(profile==null)throw new UserError(R.string.error_enroll_this_device_first);JSONObject journal=state.read("transition");if(journal!=null&&!java.util.Set.of("restored","suspended").contains(journal.optString("phase")))throw new UserError(R.string.error_a_transition_already_exists_use_return_to);boolean resumed=journal!=null&&"suspended".equals(journal.optString("phase"));if(!resumed)resumeRecord().set(null);JSONObject enrollmentAccount=profile.optJSONObject("enrollmentAccount");if(enrollmentAccount==null)throw new UserError(R.string.error_enroll_again_to_preserve_your_existing_boox);if(!NativeBridge.canonical(enrollmentAccount).equals(NativeBridge.canonical(nativeIO.account())))throw new UserError(R.string.error_your_boox_account_changed_after_enrollment_enroll);JSONObject current=nativeIO.read(NativeBridge.CLUSTER);String id=profile.getJSONObject("cluster").getString("clusterId");
   // The installed entry carries the firmware override; the saved profile stays the server's.
   JSONObject eff=EndpointProfile.effective(profile,privacy().optBoolean("firmware"));
   // While suspended, native sign-in can write its cached cluster list back, including the entry
@@ -84,6 +84,8 @@ final class TransitionController {
    nativeIO.flags(new JSONObject().put("notes","false").put("reader","false"));
    finishConnection(before,profile,journal);
   }catch(Exception e){journal.put("failure","Transition interrupted; baseline preserved");phase(journal,"failed");throw e;}
+  // A continued resume gets the same blocker and server-flag step as Resume Alexandria.
+  if(journal.optBoolean("resumedFromSuspension"))finishResume(journal);
  }
  private void finishConnection(JSONObject before,JSONObject profile,JSONObject journal)throws Exception {
   phase(journal,"catalog_restore_requested");
@@ -121,11 +123,10 @@ final class TransitionController {
   if(suspend)journal.put("intent","suspend").put("suspendedFlags",before.getJSONObject("flags"));
   // Private DNS first: a blocker still refusing boox.com must never meet BOOX's cloud. If it can't be undone, stop with nothing changed.
   JSONObject savedDns=before.optJSONObject("privateDns");
-  if(savedDns!=null){phase(journal,"dns_restore_requested");PrivateDns.Restore r=PrivateDns.restoreOrManual(secureSettings(),savedDns);
+  // Suspend saves what Resume needs before the restore, so a crash between restore and baseline write still resumes the blocker.
+  if(savedDns!=null){phase(journal,"dns_restore_requested");PrivateDns.Restore r=suspend?PrivateDns.suspendRestore(secureSettings(),savedDns,resumeRecord()):PrivateDns.restoreOrManual(secureSettings(),savedDns);
    if(r==PrivateDns.Restore.NEEDS_MANUAL){state.write("transition",new JSONObject(unchanged));throw new UserError(R.string.error_return_blocker_manual_undo);}
    journal.put("privateDns",r==PrivateDns.Restore.LEFT_CHANGED?"left_changed":"restored");
-   // Only an exact restore is undone again by Resume; a manual change is never overwritten.
-   String resumeHost=PrivateDns.resumeHostAfter(r,savedDns);if(suspend&&resumeHost!=null)updatePrivacy("resumeBlockerHost",resumeHost);
    before.remove("privateDns");state.write("baseline",before);updatePrivacy("blockerHost",null);}
   phase(journal,"restore_requested");nativeIO.flags(new JSONObject().put("notes","false").put("reader","false"));if(!live.getJSONObject("clusterMap").has(original)){live.getJSONObject("clusterMap").put(original,before.getJSONObject("cluster").getJSONObject("clusterMap").get(original));nativeIO.write(NativeBridge.CLUSTER,live);}if(!original.equals(selected))nativeIO.switchCluster(original);JSONObject map=nativeIO.read(NativeBridge.CLUSTER);map.getJSONObject("clusterMap").remove(custom);map.put("curClusterId",original);if(map.has("clusterMapSize"))map.put("clusterMapSize",map.getJSONObject("clusterMap").length());nativeIO.write(NativeBridge.CLUSTER,map);
   if(installedMarker!=null){if(before.isNull("marker")){new AtomicFile(marker()).delete();if(marker().exists())throw new UserError(R.string.error_cannot_remove_powersync_marker);}else writeMarker(Base64.decode(before.getString("marker"),Base64.DEFAULT));}
@@ -134,7 +135,7 @@ final class TransitionController {
   nativeIO.flags(accountRestored&&!suspend?before.getJSONObject("flags"):new JSONObject().put("notes","false").put("reader","false"));
   if(suspend){journal.remove("resumePending");journal.put("accountRestored",accountRestored);phase(journal,"suspended");}
   // The native return is done: only now does the plain Return drop the firmware and shop choices.
-  else{updatePrivacy("firmware",false);updatePrivacy("shop",false);phase(journal,accountRestored?"restored":"needs_signin");}}
+  else{updatePrivacy("firmware",false);updatePrivacy("shop",false);resumeRecord().set(null);phase(journal,accountRestored?"restored":"needs_signin");}}
  // Temporary return for services only the previous server offers (BOOX Feedback).
  void suspend()throws Exception {
   storage();nativeIO.requireKsyncAvailable();
@@ -156,15 +157,17 @@ final class TransitionController {
   catch(Exception e){throw new UserError(R.string.error_suspension_server_check);}
   profile.put("enrollmentAccount",nativeIO.account());state.write("profile",profile);
   connect();
-  JSONObject journal=state.read("transition");
-  // The connection stands either way; a blocker that can't come back is only reported.
-  String resumeHost=privacy().optString("resumeBlockerHost","");
-  if(!resumeHost.isEmpty()){if(secureSettings().canWrite()){try{enableBlocker(resumeHost);}catch(Exception e){journal.put("blockerResume","failed");}}else journal.put("blockerResume","needs_permission");updatePrivacy("resumeBlockerHost",null);state.write("transition",journal);}
-  // Best effort: the suspension cleared the server flags. The shop only makes sense behind an active blocker.
-  // A shop flag without the blocker on the server's resolver is closed here and on the server.
-  JSONObject p=privacy();boolean wanted=p.optBoolean("shop"),shop=PrivateDns.shopStays(p);if(wanted&&!shop)updatePrivacy("shop",false);
+  JSONObject journal=state.read("transition");finishResume(journal);
+  return journal.optBoolean("onyxSyncObservedDuringSuspension");
+ }
+ // After a resumed connection, fresh or continued. The connection stands either way; a blocker that can't come back
+ // (or that Private DNS changed by hand would overwrite) is only reported. The record is consumed on every path.
+ private void finishResume(JSONObject journal)throws Exception {
+  PrivateDns.Settings s=secureSettings();
+  String note=PrivateDns.resumeBlocker(s,resumeRecord(),this::enableBlocker);if(note!=null){journal.put("blockerResume",note);state.write("transition",journal);}
+  // Best effort: the suspension cleared the server flags. The shop is re-sent only behind a live blocker on the server's resolver.
+  JSONObject p=privacy();boolean wanted=p.optBoolean("shop"),shop=PrivateDns.shopLive(p,s);if(wanted&&!shop)updatePrivacy("shop",false);
   if(p.optBoolean("firmware")||wanted){try{serverAccess(new JSONObject().put("firmware",p.optBoolean("firmware")).put("shop",shop));}catch(Exception ignored){}}
-  return journal!=null&&journal.optBoolean("onyxSyncObservedDuringSuspension");
  }
  // Give up the suspension without reconnecting. Journal only: no native setting changes.
  void endSuspension()throws Exception {
@@ -174,7 +177,7 @@ final class TransitionController {
   JSONObject previous=before.getJSONObject("account"),active=nativeIO.account();
   boolean settled=previous.optBoolean("loggedIn")?active.optBoolean("loggedIn")&&previous.getString("uid").equals(active.optString("uid")):true;
   journal.remove("intent");phase(journal,settled?"restored":"needs_signin");
-  updatePrivacy("resumeBlockerHost",null);updatePrivacy("firmware",false);updatePrivacy("shop",false);
+  resumeRecord().set(null);updatePrivacy("firmware",false);updatePrivacy("shop",false);
  }
  // Endpoint updates change only the endpoint values of the connected custom cluster: no
  // switch, no sign-in, same cluster identity. Fails closed and rolls back on any mismatch.
@@ -220,18 +223,22 @@ final class TransitionController {
   }catch(Exception e){
    // A failed refresh saves nothing natively, so restoring our two copies is enough; a refresh
    // that does succeed here must not be what decides whether sync settings come back.
-   try{JSONObject map=nativeIO.read(NativeBridge.CLUSTER);map.getJSONObject("clusterMap").put(id,plan.getJSONObject("entry"));nativeIO.write(NativeBridge.CLUSTER,map);writeMarker(markerBytes);try{nativeIO.updateClusters();}catch(Exception refresh){journal.put("rollbackRefresh","unavailable");}nativeIO.flags(flags);journal.put("failure","Update failed; previous endpoints restored");endpointPhase(journal,"rolled_back");}
+   try{JSONObject map=nativeIO.read(NativeBridge.CLUSTER);map.getJSONObject("clusterMap").put(id,plan.getJSONObject("entry"));nativeIO.write(NativeBridge.CLUSTER,map);writeMarker(markerBytes);try{if(!nativeIO.updateClusters())journal.put("rollbackRefresh","unavailable");}catch(Exception refresh){journal.put("rollbackRefresh","unavailable");}nativeIO.flags(flags);journal.put("failure","Update failed; previous endpoints restored");endpointPhase(journal,"rolled_back");}
    catch(Exception rollback){journal.put("failure","Update and rollback both failed; synchronization remains paused");endpointPhase(journal,"failed");}
    throw e;
   }
   int n=plan.getJSONArray("changes").length();return context.getResources().getQuantityString(R.plurals.endpoints_updated,n,n);
  }
-  private static String resolverHost(JSONObject reply){try{return PrivateDns.host(reply.optString("resolverHost",""));}catch(UserError e){return "";}}
+ private static String resolverHost(JSONObject reply){try{return PrivateDns.host(reply.optString("resolverHost",""));}catch(UserError e){return "";}}
  JSONObject privacy()throws Exception {JSONObject p=state.read("privacy");return p!=null?p:new JSONObject().put("firmware",false).put("shop",false).put("serverResolverHost","");}
  void savePrivacy(JSONObject p)throws Exception {state.write("privacy",p);}
  // One read-modify-write at a time: the endpoint check and the switch both update this file.
  synchronized void updatePrivacy(String key,Object value)throws Exception {savePrivacy(privacy().put(key,value));}
- void serverAccess(JSONObject body)throws Exception {JSONObject p=state.read("profile");if(p==null)throw new UserError(R.string.error_enroll_a_server_first);ServerClient.request(p.getString("serverURL")+"/api/v1/boox/device/access","PUT",body,p.getString("companionToken"));}
+ // privacy.resumeBlockerHost plus the values Suspend's restore wrote (resumeBlockerRestored), read and written together.
+ PrivateDns.ResumeRecord resumeRecord(){return new PrivateDns.ResumeRecord(){
+  public JSONObject get()throws Exception{JSONObject p=privacy();String h=p.optString("resumeBlockerHost","");if(h.isEmpty())return null;JSONObject r=p.optJSONObject("resumeBlockerRestored"),v=new JSONObject().put("host",h);if(r!=null&&r.has("mode")&&r.has("specifier"))v.put("mode",r.get("mode")).put("specifier",r.get("specifier"));return v;}
+  public void set(JSONObject v)throws Exception{synchronized(TransitionController.this){JSONObject p=privacy();if(v==null){p.remove("resumeBlockerHost");p.remove("resumeBlockerRestored");}else p.put("resumeBlockerHost",v.getString("host")).put("resumeBlockerRestored",new JSONObject().put("mode",v.get("mode")).put("specifier",v.get("specifier")));savePrivacy(p);}}};}
+ void serverAccess(JSONObject body)throws Exception {JSONObject p=state.read("profile");if(p==null)throw new UserError(R.string.error_enroll_a_server_first);try{ServerClient.request(p.getString("serverURL")+"/api/v1/boox/device/access","PUT",body,p.getString("companionToken"));}catch(UserError e){throw PrivacySwitch.accessError(e);}}
  // The BOOX blocker: Private DNS on Settings.Global. Its saved values live in baseline.privateDns, so Return restores them; nothing here touches the server.
  PrivateDns.Settings secureSettings(){android.content.ContentResolver cr=context.getContentResolver();return new PrivateDns.Settings(){
   public String get(String key){return android.provider.Settings.Global.getString(cr,key);}

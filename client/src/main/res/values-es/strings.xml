@@ -43,6 +43,7 @@
     <!-- Errors shown in the status line -->
     <string name="error_a_previous_endpoint_update_was_interrupted_inspect">Una actualización anterior de las direcciones del servidor se interrumpió; revísala antes de volver a actualizar</string>
     <string name="error_server_still_uses_boox_log_host">Este servidor aún envía los registros de la tableta a BOOX. Actualiza primero Alexandria Server y vuelve a intentarlo.</string>
+    <string name="error_server_lacks_privacy_switches">Este servidor aún no admite los interruptores de privacidad. Actualiza primero Alexandria Server.</string>
     <string name="error_a_transition_already_exists_use_return_to">Ya hay un cambio en curso; usa Volver al servidor anterior</string>
     <string name="error_account_cache_changed_before_login_snapshot_preserved">La caché de cuentas cambió antes de iniciar sesión; se conservó la copia de seguridad</string>
     <string name="error_account_cache_changed_during_restoration_snapshot_preserved">La caché de cuentas cambió durante la restauración; se conservó la copia de seguridad</string>
@@ -258,6 +259,7 @@
     <string name="shop_blocked">La tienda de BOOX vuelve a estar bloqueada.</string>
     <string name="resume_blocker_failed">No se pudo volver a activar el bloqueo de BOOX. Actívalo de nuevo en Gestionar conexión.</string>
     <string name="resume_blocker_needs_permission">El bloqueo de BOOX no se volvió a activar porque PowerSync no puede cambiar Private DNS. Concede el permiso o configura Private DNS a mano.</string>
+    <string name="resume_blocker_left_changed">El bloqueo de BOOX no se volvió a activar porque Private DNS se cambió a mano durante la suspensión. PowerSync lo dejó como estaba.</string>
     <string name="firmware_switch">Permitir el firmware y la configuración del dispositivo BOOX</string>
     <string name="firmware_state_on">Se permiten las actualizaciones de firmware y la configuración del dispositivo de BOOX. El host de datos sigue en BOOX.</string>
     <string name="firmware_state_off">Se bloquean las actualizaciones de firmware y la configuración del dispositivo de BOOX. El host de datos es tu servidor.</string>
