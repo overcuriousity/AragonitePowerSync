@@ -4,7 +4,11 @@
 Log host refused, firmware switch, Private DNS blocker and shop switch in Manage
 connection, with offline restoration; while the blocker is on, its Off is shown on
 every screen. 122 release unit tests pass; lint 0 errors /
-11 warnings. Not yet installed on a device; tablet checks pending. See the
+11 warnings. Debug-build smoke test on a Go 10.3 (Android 15), never enrolled: it
+installs and launches as 0.5.0, the setup and Troubleshooting screens render, and
+`WRITE_SECURE_SETTINGS` can be granted over adb. BOOX froze the app on install, so it
+had to be unfrozen with `pm enable`. The enrolled tablet checks (plan Part C) are
+still pending. See the
 [README](../README.md) and the server's BOOX guide.
 
 2026-12-11 UTC: **[PowerSync 0.4.0 is published](https://github.com/jdkruzr/AragonitePowerSync/releases/tag/v0.4.0)**
