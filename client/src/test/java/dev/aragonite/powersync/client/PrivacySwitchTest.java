@@ -68,4 +68,42 @@ public class PrivacySwitchTest {
         }
         assertEquals(List.of("server firmware=true", "device true", "server firmware=false"), calls);
     }
+
+    private PrivacySwitch.Store store(boolean initial) {
+        boolean[] value = {initial};
+        return new PrivacySwitch.Store() {
+            public boolean get() { calls.add("get " + value[0]); return value[0]; }
+            public void set(boolean allowed) { value[0] = allowed; calls.add("save " + allowed); }
+        };
+    }
+
+    @Test
+    public void choiceIsSavedAfterServerAndBeforeDevice() throws Exception {
+        PrivacySwitch.setFirmware(true, server(null, false), store(false), device(null));
+        assertEquals(List.of("server firmware=true", "get false", "save true", "device true"), calls);
+    }
+
+    @Test
+    public void serverFailureLeavesSavedChoiceUntouched() {
+        Exception failure = new Exception("server");
+        try {
+            PrivacySwitch.setFirmware(true, server(failure, false), store(false), device(null));
+            fail("expected the server failure");
+        } catch (Exception e) {
+            assertSame(failure, e);
+        }
+        assertEquals(List.of("server firmware=true"), calls);
+    }
+
+    @Test
+    public void deviceFailureRestoresSavedChoiceThenServer() {
+        Exception failure = new Exception("device");
+        try {
+            PrivacySwitch.setFirmware(false, server(null, false), store(true), device(failure));
+            fail("expected the device failure");
+        } catch (Exception e) {
+            assertSame(failure, e);
+        }
+        assertEquals(List.of("server firmware=false", "get true", "save false", "device false", "save true", "server firmware=true"), calls);
+    }
 }

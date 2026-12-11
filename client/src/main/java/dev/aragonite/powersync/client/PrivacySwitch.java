@@ -2,19 +2,44 @@ package dev.aragonite.powersync.client;
 
 import org.json.JSONObject;
 
-/** The firmware switch: the server allowance first, then the device. */
+/** The firmware switch: the server allowance first, then the app's saved choice, then the device. */
 final class PrivacySwitch {
     interface Server { void access(JSONObject body) throws Exception; }
     interface Device { void apply(boolean allowed) throws Exception; }
+    /** The app's persisted choice; saved before the device step so a crash never leaves it behind. */
+    interface Store {
+        boolean get() throws Exception;
+        void set(boolean allowed) throws Exception;
+    }
 
     private PrivacySwitch() {}
 
     /** Server first; on device failure revert the server flag (best effort) and rethrow. */
     static void setFirmware(boolean allowed, Server server, Device device) throws Exception {
+        setFirmware(allowed, server, null, device);
+    }
+
+    /** Server, then the saved choice, then the device. On failure after the server call the saved
+     * choice and then the server flag are reverted (both best effort) and the original error rethrown. */
+    static void setFirmware(boolean allowed, Server server, Store store, Device device) throws Exception {
         server.access(new JSONObject().put("firmware", allowed));
+        boolean previous = !allowed;
+        boolean saved = false;
         try {
+            if (store != null) {
+                previous = store.get();
+                store.set(allowed);
+                saved = true;
+            }
             device.apply(allowed);
         } catch (Exception e) {
+            if (saved) {
+                try {
+                    store.set(previous);
+                } catch (Exception restore) {
+                    e.addSuppressed(restore);
+                }
+            }
             try {
                 server.access(new JSONObject().put("firmware", !allowed));
             } catch (Exception revert) {

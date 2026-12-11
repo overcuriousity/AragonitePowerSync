@@ -215,8 +215,9 @@ final class TransitionController {
  // One read-modify-write at a time: the endpoint check and the switch both update this file.
  synchronized void updatePrivacy(String key,Object value)throws Exception {savePrivacy(privacy().put(key,value));}
  void serverAccess(JSONObject body)throws Exception {JSONObject p=state.read("profile");if(p==null)throw new UserError(R.string.error_enroll_a_server_first);ServerClient.request(p.getString("serverURL")+"/api/v1/boox/device/access","PUT",body,p.getString("companionToken"));}
- // Server allowance first, then the journaled endpoint update with the override; a failed update reverts the server flag.
- String setFirmwareAllowed(boolean allowed)throws Exception {String[] result={""};PrivacySwitch.setFirmware(allowed,this::serverAccess,v->result[0]=applyEndpointUpdate(v));updatePrivacy("firmware",allowed);return result[0]+" "+context.getString(R.string.firmware_restart_needed);}
+ // Server allowance, then the saved choice, then the journaled endpoint update with the override; a failed
+ // update restores the saved choice and reverts the server flag. A crash leaves the saved choice matching the server.
+ String setFirmwareAllowed(boolean allowed)throws Exception {String[] result={""};PrivacySwitch.setFirmware(allowed,this::serverAccess,new PrivacySwitch.Store(){public boolean get()throws Exception{return privacy().optBoolean("firmware");}public void set(boolean v)throws Exception{updatePrivacy("firmware",v);}},v->result[0]=applyEndpointUpdate(v));return result[0];}
  private void endpointPhase(JSONObject journal,String phase)throws Exception {journal.put("phase",phase).put("updatedAt",System.currentTimeMillis());state.write("endpoint-update",journal);}
  JSONObject recoveryStatus()throws Exception {JSONObject p=state.read("profile");if(p==null)throw new UserError(R.string.error_enroll_a_server_first);return ServerClient.request(p.getString("serverURL")+"/api/v1/boox/device/status","GET",null,p.getString("companionToken"));}
  private JSONObject audioProfile()throws Exception {
