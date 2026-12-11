@@ -42,6 +42,7 @@
     </plurals>
     <!-- Errors shown in the status line -->
     <string name="error_a_previous_endpoint_update_was_interrupted_inspect">Una actualización anterior de las direcciones del servidor se interrumpió; revísala antes de volver a actualizar</string>
+    <string name="error_server_still_uses_boox_log_host">Este servidor aún envía los registros de la tableta a BOOX. Actualiza primero Alexandria Server y vuelve a intentarlo.</string>
     <string name="error_a_transition_already_exists_use_return_to">Ya hay un cambio en curso; usa Volver al servidor anterior</string>
     <string name="error_account_cache_changed_before_login_snapshot_preserved">La caché de cuentas cambió antes de iniciar sesión; se conservó la copia de seguridad</string>
     <string name="error_account_cache_changed_during_restoration_snapshot_preserved">La caché de cuentas cambió durante la restauración; se conservó la copia de seguridad</string>

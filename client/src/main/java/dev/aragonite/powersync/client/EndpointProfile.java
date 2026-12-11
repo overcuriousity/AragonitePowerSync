@@ -2,13 +2,17 @@ package dev.aragonite.powersync.client;
 import org.json.*;import java.io.IOException;
 final class EndpointProfile {
  // Fields that may stay on stock Onyx (US): they never carry the account token, so firmware
- // updates, device configuration and the shop keep working. Every other field must be the server.
- static final java.util.Map<String,String> STOCK=java.util.Map.of("onyxCloudDataHostBaseUrl","https://en-data.boox.com","onyxLogHostBaseUrl","https://en-lon.boox.com","shopBookUrl","https://push.boox.com");
+ // updates (behind the PowerSync firmware switch, see effective) and the shop keep working.
+ // The log host is never stock: a BOOX log host is refused. Every other field must be the server.
+ static final String DATA_HOST="onyxCloudDataHostBaseUrl";
+ static final java.util.Map<String,String> STOCK=java.util.Map.of(DATA_HOST,"https://en-data.boox.com","shopBookUrl","https://push.boox.com");
+ // A deep copy; with the firmware switch on, the data host is stock BOOX instead of the server's.
+ static JSONObject effective(JSONObject profile,boolean firmwareAllowed)throws JSONException {JSONObject copy=new JSONObject(profile.toString());if(firmwareAllowed)copy.getJSONObject("cluster").getJSONObject("clusterHost").put(DATA_HOST,STOCK.get(DATA_HOST));return copy;}
  static JSONObject validate(String base,JSONObject p)throws Exception {
   if(p.getInt("version")!=1||p.toString().length()>65536)throw new UserError(R.string.error_unsupported_server_profile);
   java.util.UUID.fromString(p.getString("libraryId"));java.util.UUID.fromString(p.getString("deviceId"));String uid=p.getString("nativeUid");if(!uid.matches("[a-zA-Z0-9_-]{1,80}"))throw new UserError(R.string.error_invalid_native_library_identity);
   JSONObject c=p.getJSONObject("cluster");String id=c.getString("clusterId");if(!id.matches("powersync_[a-z0-9]{8,32}")||!id.equals(c.getString("lang")))throw new UserError(R.string.error_invalid_custom_cluster_identity);
-  JSONObject h=c.getJSONObject("clusterHost");for(String k:new String[]{"onyxHostBaseUrl","onyxCloudDataHostBaseUrl","onyxLogHostBaseUrl","onyxContentHostBaseUrl","onyxSend2BooxHostBaseUrl","shopBookUrl","onyxMaterialHostBaseUrl","onyxCouchbaseWSSHost","onyxMessageReplicator"}){String v=h.getString(k);if(!v.equals(STOCK.get(k)))SafeURL.sameOrigin(base,v);}
+  JSONObject h=c.getJSONObject("clusterHost");for(String k:new String[]{"onyxHostBaseUrl","onyxCloudDataHostBaseUrl","onyxLogHostBaseUrl","onyxContentHostBaseUrl","onyxSend2BooxHostBaseUrl","shopBookUrl","onyxMaterialHostBaseUrl","onyxCouchbaseWSSHost","onyxMessageReplicator"}){String v=h.getString(k);if("onyxLogHostBaseUrl".equals(k)&&v.equals("https://en-lon.boox.com"))throw new UserError(R.string.error_server_still_uses_boox_log_host);if(!v.equals(STOCK.get(k)))SafeURL.sameOrigin(base,v);}
   JSONObject o=c.getJSONObject("ossConfig");for(String k:new String[]{"ossNoteEndPoint","ossDeprecatedEndPoint","ossAIEndPoint","ossLogEndpoint","ossTestEndpoint"})SafeURL.sameOrigin(base,o.getString(k));for(String k:new String[]{"ossNoteBucket","ossDeprecatedBucket","ossAIBucket","ossLogBucket","ossTestBucket"})if(!o.getString(k).matches("[a-z0-9-]{3,63}"))throw new UserError(R.string.error_invalid_native_bucket);
   JSONObject a=p.getJSONObject("account");if(a.getString("account").length()>200||a.getString("code").length()>128||a.getString("code").length()<6||p.getString("companionToken").length()<32)throw new UserError(R.string.error_invalid_enrollment_credentials);p.put("serverURL",base);return p;
  }
