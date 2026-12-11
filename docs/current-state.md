@@ -1,5 +1,11 @@
 # PowerSync implementation state
 
+2026-12-11: **Privacy hardening implemented on `privacy-hardening` (0.5.0/code 18).**
+Log host refused, firmware switch, Private DNS blocker and shop switch in Manage
+connection, with offline restoration. 112 release unit tests pass; lint 0 errors /
+11 warnings. Not yet installed on a device; tablet checks pending. See the
+[README](../README.md) and the server's BOOX guide.
+
 2026-12-11 UTC: **[PowerSync 0.4.0 is published](https://github.com/jdkruzr/AragonitePowerSync/releases/tag/v0.4.0)**
 and is GitHub's latest release. Tag `v0.4.0` targets `fa0af42fd7c2c8da69a52fb4395aadf0816f9e4e` on `main`.
 [CI run #4](https://github.com/jdkruzr/AragonitePowerSync/actions/runs/48700081232)

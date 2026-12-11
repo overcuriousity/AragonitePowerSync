@@ -30,7 +30,28 @@ Existing connections open directly to status; opening or upgrading the app never
 changes paused sync settings. **Enable notebook and reading sync** resumes both
 domains explicitly. Manage connection contains offline return; Troubleshooting
 contains maintenance, audio recovery, and technical details.
+
+Privacy (0.5.0): PowerSync refuses a server that still names BOOX's log host
+(`https://en-lon.boox.com`) and says to update the server first; the server now
+answers for the log host and the data host itself. Device configuration and
+firmware checks on the data host are off by default. Manage connection has a
+switch, **Allow BOOX firmware & device configuration**; restart the tablet after
+switching it. Updating firmware also needs the firmware hosts reachable.
+**Block BOOX on this tablet** sets Android Private DNS to the server's resolver so
+other `boox.com` lookups fail. Grant the permission once over USB with
+`adb shell pm grant dev.aragonite.powersync.client android.permission.WRITE_SECURE_SETTINGS`,
+or set Private DNS to the resolver host by hand in Android settings. Turning the
+blocker off restores your previous Private DNS values offline, without the server.
+Return and Suspend turn it off first; Resume turns it back on. Turn the blocker off
+before uninstalling PowerSync; if the tablet has no network afterwards, run
+`adb shell settings put global private_dns_mode off`. Server setup and resolver
+details: [BOOX guide](../AragoniteAlexandriaServer/docs/guide/boox.md).
 Never uninstall or clear data to work around a signature mismatch.
+Only a build signed with the owner's key (the `client.properties` above, created
+once and kept) is installed on a tablet. A debug-signed build cannot be upgraded in
+place later, and uninstalling is never the workaround. The fork's CI release job
+(`.github/workflows/release.yml`) checks upstream's certificate digest
+(`EXPECTED_CERT_SHA256`); change it to your own key's digest before using it.
 On BOOX, keep PowerSync unfrozen in **Settings → Apps & Notifications → Freeze
 Settings**; the Freeze policy can disable it again after `pm enable`. Native
 sync operates independently once configured. See the [Tab 8 Android 11 and Palma
