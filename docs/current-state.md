@@ -3,7 +3,7 @@
 2026-12-11: **Privacy hardening implemented on `privacy-hardening` (0.5.0/code 18).**
 Log host refused, firmware switch, Private DNS blocker and shop switch in Manage
 connection, with offline restoration; while the blocker is on, its Off is shown on
-every screen. 121 release unit tests pass; lint 0 errors /
+every screen. 122 release unit tests pass; lint 0 errors /
 11 warnings. Not yet installed on a device; tablet checks pending. See the
 [README](../README.md) and the server's BOOX guide.
 

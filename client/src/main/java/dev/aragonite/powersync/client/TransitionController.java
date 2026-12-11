@@ -260,7 +260,7 @@ final class TransitionController {
  }
  // Offline: no status read, no network. A restore that can't finish keeps everything for a retry or manual undo.
  String disableBlocker()throws Exception {
-  PrivateDns.Restore r=PrivateDns.turnOff(secureSettings(),savedDns());
+  PrivateDns.Restore r=PrivateDns.turnOff(secureSettings(),savedDns(),resumeRecord());
   if(r==PrivateDns.Restore.NEEDS_MANUAL)throw new UserError(R.string.error_blocker_manual_undo);
   updatePrivacy("blockerHost",null);return context.getString(r==PrivateDns.Restore.LEFT_CHANGED?R.string.blocker_left_changed:R.string.blocker_off);
  }

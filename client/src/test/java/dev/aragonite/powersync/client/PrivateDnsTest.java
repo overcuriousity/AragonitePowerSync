@@ -420,6 +420,34 @@ public class PrivateDnsTest {
   }
 
   @Test
+  public void offDropsAPendingResume() throws Exception {
+    // A suspend restore that crashed before the baseline write leaves the record and the saved values.
+    FakeSettings s = new FakeSettings();
+    s.values.put(PrivateDns.MODE, "off");
+    FakeSaved b = new FakeSaved(null, s.log);
+    PrivateDns.turnOn(s, b, "a.example");
+    FakeRecord r = new FakeRecord(null, s.log);
+    assertEquals(PrivateDns.Restore.RESTORED, PrivateDns.suspendRestore(s, b.value, r));
+    assertNotNull(r.value);
+    // The owner presses Off: the record goes, whatever the restore outcome.
+    assertEquals(PrivateDns.Restore.LEFT_CHANGED, PrivateDns.turnOff(s, b, r));
+    assertNull(r.value);
+    assertNull(b.value);
+    List<String> enabled = new ArrayList<>();
+    assertNull(PrivateDns.resumeBlocker(s, r, enabled::add));
+    assertTrue(enabled.isEmpty());
+    assertEquals("off", s.get(PrivateDns.MODE));
+    // Also without the permission (Off then needs the manual steps).
+    FakeSettings n = new FakeSettings();
+    FakeSaved nb = new FakeSaved(null, n.log);
+    PrivateDns.turnOn(n, nb, "a.example");
+    n.canWrite = false;
+    FakeRecord nr = new FakeRecord(PrivateDns.saved(n, "a.example"), n.log);
+    assertEquals(PrivateDns.Restore.NEEDS_MANUAL, PrivateDns.turnOff(n, nb, nr));
+    assertNull(nr.value);
+  }
+
+  @Test
   public void shopIsResentOnlyBehindALiveBlocker() throws Exception {
     JSONObject p = new JSONObject().put("shop", true).put("blockerHost", "dns.example").put("serverResolverHost", "dns.example");
     FakeSettings s = new FakeSettings();

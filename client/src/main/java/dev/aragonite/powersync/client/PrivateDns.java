@@ -228,6 +228,15 @@ final class PrivateDns {
         && isServerResolver(privacy.optString("blockerHost"), privacy.optString("serverResolverHost"));
   }
 
+  /**
+   * Offline Off that also drops a pending resume first: once the owner turned the blocker off,
+   * a later Resume must never turn it back on. Local writes only.
+   */
+  static Restore turnOff(Settings s, Saved b, ResumeRecord record) throws Exception {
+    record.set(null);
+    return turnOff(s, b);
+  }
+
   /** Offline Off: restores the saved values, or leaves a manual change alone. */
   static Restore turnOff(Settings s, Saved b) throws Exception {
     Restore r = restoreOrManual(s, b.get());
