@@ -212,7 +212,7 @@ public final class MainActivity extends Activity implements PowerSyncCoordinator
         if (p.optBoolean("changedOutside")) text(R.string.blocker_changed_outside);
         String mode = p.isNull("mode") ? getString(R.string.blocker_live_none) : p.optString("mode");
         String specifier = p.isNull("specifier") ? "" : p.optString("specifier");
-        text(getString(R.string.blocker_live, mode, specifier.isEmpty() ? getString(R.string.blocker_live_none) : specifier));
+        text(specifier.isEmpty() ? getString(R.string.blocker_live_mode, mode) : getString(R.string.blocker_live, mode, specifier));
         if (!on) {
             EditText host = input(R.string.blocker_host_hint, false, blockerHostDraft.isEmpty() ? resolver : blockerHostDraft);
             TextView warning = new TextView(this); warning.setText(R.string.blocker_not_server_resolver); warning.setTextSize(17); warning.setPadding(0, dp(8), 0, dp(8));
@@ -222,14 +222,8 @@ public final class MainActivity extends Activity implements PowerSyncCoordinator
             host.addTextChangedListener(watch(value -> { blockerHostDraft = value; refresh.run(); }));
             button(R.string.blocker_turn_on, () -> showPrompt(new PowerSyncCoordinator.Prompt("blocker-on", host.getText().toString().trim())));
             if (!p.optBoolean("canWrite")) {
-                String command = "adb shell pm grant dev.aragonite.powersync.client android.permission.WRITE_SECURE_SETTINGS";
                 text(R.string.blocker_permission_steps);
-                text(command);
-                button(R.string.copy_command, () -> {
-                    android.content.ClipboardManager clipboard = (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
-                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("adb", command));
-                    coordinator.showMessage(getString(R.string.command_copied));
-                });
+                grantCommand();
                 button(R.string.open_network_settings, () -> startActivity(new Intent(Settings.ACTION_WIRELESS_SETTINGS)));
                 text(getString(R.string.blocker_manual_steps, blockerHostDraft.isEmpty() ? (resolver.isEmpty() ? getString(R.string.blocker_host_hint) : resolver) : blockerHostDraft));
             }
@@ -237,6 +231,12 @@ public final class MainActivity extends Activity implements PowerSyncCoordinator
             text(R.string.blocker_uninstall_warning);
             button(R.string.blocker_test, coordinator::testBlocker);
             button(R.string.blocker_turn_off, coordinator::disableBlocker);
+            // Without the permission Off can't change Private DNS: show the manual undo and the grant command.
+            if (!p.optBoolean("canWrite")) {
+                text(R.string.blocker_manual_off_steps);
+                button(R.string.open_network_settings, () -> startActivity(new Intent(Settings.ACTION_WIRELESS_SETTINGS)));
+                grantCommand();
+            }
             if (PrivateDns.isServerResolver(p.optString("blockerHost"), resolver)) {
                 boolean shop = p.optBoolean("shop");
                 text(R.string.shop_switch);
@@ -244,6 +244,15 @@ public final class MainActivity extends Activity implements PowerSyncCoordinator
                 button(shop ? R.string.shop_turn_off : R.string.shop_turn_on, () -> coordinator.setShop(!shop));
             }
         }
+    }
+    private void grantCommand() {
+        String command = "adb shell pm grant dev.aragonite.powersync.client android.permission.WRITE_SECURE_SETTINGS";
+        text(command);
+        button(R.string.copy_command, () -> {
+            android.content.ClipboardManager clipboard = (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("adb", command));
+            coordinator.showMessage(getString(R.string.command_copied));
+        });
     }
     // An interrupted suspension is finished by the same guarded return.
     private void returnButton(ConnectionState state) {

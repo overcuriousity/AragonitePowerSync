@@ -124,16 +124,17 @@ final class TransitionController {
   if(savedDns!=null){phase(journal,"dns_restore_requested");PrivateDns.Restore r=PrivateDns.restoreOrManual(secureSettings(),savedDns);
    if(r==PrivateDns.Restore.NEEDS_MANUAL){state.write("transition",new JSONObject(unchanged));throw new UserError(R.string.error_return_blocker_manual_undo);}
    journal.put("privateDns",r==PrivateDns.Restore.LEFT_CHANGED?"left_changed":"restored");
-   if(suspend)updatePrivacy("resumeBlockerHost",savedDns.optString("host"));
+   // Only an exact restore is undone again by Resume; a manual change is never overwritten.
+   String resumeHost=PrivateDns.resumeHostAfter(r,savedDns);if(suspend&&resumeHost!=null)updatePrivacy("resumeBlockerHost",resumeHost);
    before.remove("privateDns");state.write("baseline",before);updatePrivacy("blockerHost",null);}
-  if(!suspend){updatePrivacy("firmware",false);updatePrivacy("shop",false);}
   phase(journal,"restore_requested");nativeIO.flags(new JSONObject().put("notes","false").put("reader","false"));if(!live.getJSONObject("clusterMap").has(original)){live.getJSONObject("clusterMap").put(original,before.getJSONObject("cluster").getJSONObject("clusterMap").get(original));nativeIO.write(NativeBridge.CLUSTER,live);}if(!original.equals(selected))nativeIO.switchCluster(original);JSONObject map=nativeIO.read(NativeBridge.CLUSTER);map.getJSONObject("clusterMap").remove(custom);map.put("curClusterId",original);if(map.has("clusterMapSize"))map.put("clusterMapSize",map.getJSONObject("clusterMap").length());nativeIO.write(NativeBridge.CLUSTER,map);
   if(installedMarker!=null){if(before.isNull("marker")){new AtomicFile(marker()).delete();if(marker().exists())throw new UserError(R.string.error_cannot_remove_powersync_marker);}else writeMarker(Base64.decode(before.getString("marker"),Base64.DEFAULT));}
   nativeIO.repairMissingCatalog(before.getJSONArray("catalog"));boolean accountRestored=before.has("accountCache")?new NativeAccountBackup(nativeIO).restore(before.getJSONObject("account"),before.getJSONArray("accountCache"),journal.getString("nativeUid"),custom):nativeIO.restoreAccount(before.getJSONObject("account"),journal.getString("nativeUid"));JSONObject refreshed=nativeIO.read(NativeBridge.CLUSTER);refreshed.getJSONObject("clusterMap").remove(custom);if(refreshed.has("clusterMapSize"))refreshed.put("clusterMapSize",refreshed.getJSONObject("clusterMap").length());nativeIO.write(NativeBridge.CLUSTER,refreshed);nativeIO.repairMissingCatalog(before.getJSONArray("catalog"));
   // A suspension keeps the enrollment and never hands the library back to the previous cloud.
   nativeIO.flags(accountRestored&&!suspend?before.getJSONObject("flags"):new JSONObject().put("notes","false").put("reader","false"));
   if(suspend){journal.remove("resumePending");journal.put("accountRestored",accountRestored);phase(journal,"suspended");}
-  else phase(journal,accountRestored?"restored":"needs_signin");}
+  // The native return is done: only now does the plain Return drop the firmware and shop choices.
+  else{updatePrivacy("firmware",false);updatePrivacy("shop",false);phase(journal,accountRestored?"restored":"needs_signin");}}
  // Temporary return for services only the previous server offers (BOOX Feedback).
  void suspend()throws Exception {
   storage();nativeIO.requireKsyncAvailable();
@@ -160,8 +161,9 @@ final class TransitionController {
   String resumeHost=privacy().optString("resumeBlockerHost","");
   if(!resumeHost.isEmpty()){if(secureSettings().canWrite()){try{enableBlocker(resumeHost);}catch(Exception e){journal.put("blockerResume","failed");}}else journal.put("blockerResume","needs_permission");updatePrivacy("resumeBlockerHost",null);state.write("transition",journal);}
   // Best effort: the suspension cleared the server flags. The shop only makes sense behind an active blocker.
-  JSONObject p=privacy();boolean shop=p.optBoolean("shop")&&!p.optString("blockerHost","").isEmpty();if(p.optBoolean("shop")&&!shop)updatePrivacy("shop",false);
-  if(p.optBoolean("firmware")||shop){try{serverAccess(new JSONObject().put("firmware",p.optBoolean("firmware")).put("shop",shop));}catch(Exception ignored){}}
+  // A shop flag without the blocker on the server's resolver is closed here and on the server.
+  JSONObject p=privacy();boolean wanted=p.optBoolean("shop"),shop=PrivateDns.shopStays(p);if(wanted&&!shop)updatePrivacy("shop",false);
+  if(p.optBoolean("firmware")||wanted){try{serverAccess(new JSONObject().put("firmware",p.optBoolean("firmware")).put("shop",shop));}catch(Exception ignored){}}
   return journal!=null&&journal.optBoolean("onyxSyncObservedDuringSuspension");
  }
  // Give up the suspension without reconnecting. Journal only: no native setting changes.
@@ -245,7 +247,9 @@ final class TransitionController {
   if(new ConnectionState(status()).screen!=ConnectionState.Screen.CONNECTED)throw new UserError(R.string.error_connection_changed);
   PrivateDns.Settings s=secureSettings();if(!s.canWrite())throw new UserError(R.string.error_blocker_needs_permission);
   String host=PrivateDns.host(input);
-  try{PrivateDns.turnOn(s,savedDns(),host);}finally{syncBlockerHost();}
+  Exception failure=null;
+  try{PrivateDns.turnOn(s,savedDns(),host);}catch(Exception e){failure=e;throw e;}
+  finally{try{syncBlockerHost();}catch(Exception sync){if(failure!=null)failure.addSuppressed(sync);else throw sync;}}
  }
  // Offline: no status read, no network. A restore that can't finish keeps everything for a retry or manual undo.
  String disableBlocker()throws Exception {

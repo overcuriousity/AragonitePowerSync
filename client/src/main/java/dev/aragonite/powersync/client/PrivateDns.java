@@ -95,8 +95,9 @@ final class PrivateDns {
   }
 
   /**
-   * Like {@link #restore}, but a restore that fails partway counts as NEEDS_MANUAL: a retry
-   * could otherwise see the half-written values as a manual change and give up on them.
+   * Like {@link #restore}, but a restore that throws partway is reported as NEEDS_MANUAL, so
+   * callers keep the saved values and show the manual steps. It does not repair the
+   * half-written settings; the owner's manual undo (or a later retry) does.
    */
   static Restore restoreOrManual(Settings s, JSONObject saved) {
     try {
@@ -108,12 +109,15 @@ final class PrivateDns {
 
   /**
    * Saves the current values before any write (or, when a blocker is already on, keeps the
-   * original values and updates only the host), then enables. On failure the settings are
-   * restored when possible, and the saved values always describe what the tablet now holds.
-   * Returns the saved values.
+   * original values and updates only the host), then enables. On failure, every value
+   * PowerSync just wrote that is still live is put back to what the tablet held right before
+   * this attempt; if that brings the tablet back exactly, the saved values are put back too.
+   * Otherwise the new saved values stay, so Off can still undo the new host. Returns the saved
+   * values.
    */
   static JSONObject turnOn(Settings s, Saved b, String host) throws Exception {
     JSONObject previous = b.get();
+    String modeBefore = s.get(MODE), specifierBefore = s.get(SPECIFIER);
     JSONObject next =
         previous == null ? saved(s, host) : new JSONObject(previous.toString()).put("host", host);
     b.set(next);
@@ -121,17 +125,40 @@ final class PrivateDns {
       enable(s, host);
     } catch (Exception e) {
       try {
-        switch (restoreOrManual(s, next)) {
-          case RESTORED -> b.set(null); // back to the values from before the first turnOn
-          case LEFT_CHANGED -> b.set(previous); // the new host never took effect
-          default -> {} // the new host may be live: keep its saved values for Off
-        }
+        if (rollBack(s, host, modeBefore, specifierBefore)) b.set(previous);
       } catch (Exception r) {
         e.addSuppressed(r);
       }
       throw e;
     }
     return next;
+  }
+
+  /** Undoes only PowerSync's own writes of this attempt. True when the tablet is back exactly. */
+  private static boolean rollBack(Settings s, String host, String modeBefore, String specifierBefore)
+      throws Exception {
+    if (s.canWrite()) {
+      boolean modeWritten = HOSTNAME.equals(s.get(MODE)) && !HOSTNAME.equals(modeBefore);
+      boolean specifierWritten =
+          host.equals(s.get(SPECIFIER)) && !java.util.Objects.equals(host, specifierBefore);
+      // Mode first, so the tablet never sits in hostname mode with a specifier being undone.
+      if (modeWritten) s.put(MODE, modeBefore);
+      if (specifierWritten) s.put(SPECIFIER, specifierBefore);
+    }
+    return java.util.Objects.equals(modeBefore, s.get(MODE))
+        && java.util.Objects.equals(specifierBefore, s.get(SPECIFIER));
+  }
+
+  /** Suspend resumes the blocker only after an exact restore, never over a manual change. */
+  static String resumeHostAfter(Restore r, JSONObject saved) {
+    return r == Restore.RESTORED && saved != null ? saved.optString("host", null) : null;
+  }
+
+  /** The shop allowance only makes sense while the blocker points at the server's resolver. */
+  static boolean shopStays(JSONObject privacy) {
+    return privacy.optBoolean("shop")
+        && privacy.has("blockerHost")
+        && isServerResolver(privacy.optString("blockerHost"), privacy.optString("serverResolverHost"));
   }
 
   /** Offline Off: restores the saved values, or leaves a manual change alone. */

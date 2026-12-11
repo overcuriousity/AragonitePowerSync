@@ -12,11 +12,13 @@ public class PrivateDnsTest {
     final List<String> log = new ArrayList<>();
     boolean canWrite = true, dropWrites;
     final Set<Integer> failAt = new HashSet<>(); // 1-based put numbers that store and then throw
+    final Set<Integer> rejectAt = new HashSet<>(); // 1-based put numbers that throw without storing
 
     public String get(String key) { return values.get(key); }
 
     public void put(String key, String value) throws Exception {
       log.add(key.replace("private_dns_", "") + "=" + value);
+      if (rejectAt.contains(log.size())) throw new IllegalStateException("put rejected");
       if (!dropWrites) values.put(key, value);
       if (failAt.contains(log.size())) throw new IllegalStateException("put failed");
     }
@@ -261,5 +263,61 @@ public class PrivateDnsTest {
     assertEquals("no_dns", PrivateDns.testResult(false, false));
     assertEquals("not_blocked", PrivateDns.testResult(true, true));
     assertEquals("not_blocked", PrivateDns.testResult(true, false));
+  }
+
+  @Test
+  public void turnOnFailureWithARejectedModeRestoresTheSpecifier() throws Exception {
+    FakeSettings s = new FakeSettings();
+    s.values.put(PrivateDns.MODE, "off");
+    s.values.put(PrivateDns.SPECIFIER, "mine.example");
+    s.rejectAt.add(2); // the specifier write lands, the mode write is refused
+    FakeSaved b = new FakeSaved(null, new ArrayList<>());
+    try {
+      PrivateDns.turnOn(s, b, "a.example");
+      fail();
+    } catch (IllegalStateException expected) {
+    }
+    assertNull(b.value);
+    assertEquals("off", s.get(PrivateDns.MODE));
+    assertEquals("mine.example", s.get(PrivateDns.SPECIFIER));
+    assertEquals(Arrays.asList("specifier=a.example", "mode=hostname", "specifier=mine.example"), s.log);
+  }
+
+  @Test
+  public void repointFailureWithARejectedModePutsTheOldBlockerBack() throws Exception {
+    FakeSettings s = new FakeSettings();
+    FakeSaved b = new FakeSaved(null, new ArrayList<>());
+    PrivateDns.turnOn(s, b, "a.example");
+    s.log.clear();
+    s.rejectAt.add(2); // the new specifier lands; the (unchanged) mode write is refused
+    try {
+      PrivateDns.turnOn(s, b, "b.example");
+      fail();
+    } catch (IllegalStateException expected) {
+    }
+    assertEquals("a.example", b.value.getString("host"));
+    assertTrue(b.value.isNull("mode"));
+    assertEquals(PrivateDns.Live.BLOCKER, PrivateDns.live(s, "a.example"));
+  }
+
+  @Test
+  public void onlyAnExactRestoreResumesTheBlocker() throws Exception {
+    JSONObject saved = new JSONObject().put("mode", JSONObject.NULL).put("specifier", JSONObject.NULL).put("host", "a.example");
+    assertEquals("a.example", PrivateDns.resumeHostAfter(PrivateDns.Restore.RESTORED, saved));
+    assertNull(PrivateDns.resumeHostAfter(PrivateDns.Restore.LEFT_CHANGED, saved));
+    assertNull(PrivateDns.resumeHostAfter(PrivateDns.Restore.NEEDS_MANUAL, saved));
+    assertNull(PrivateDns.resumeHostAfter(PrivateDns.Restore.RESTORED, null));
+  }
+
+  @Test
+  public void shopStaysOnlyBehindTheServerResolver() throws Exception {
+    JSONObject p = new JSONObject().put("shop", true).put("blockerHost", "dns.example").put("serverResolverHost", "DNS.example");
+    assertTrue(PrivateDns.shopStays(p));
+    assertFalse(PrivateDns.shopStays(new JSONObject(p.toString()).put("blockerHost", "dns.quad9.net")));
+    assertFalse(PrivateDns.shopStays(new JSONObject(p.toString()).put("serverResolverHost", "")));
+    JSONObject noBlocker = new JSONObject(p.toString());
+    noBlocker.remove("blockerHost");
+    assertFalse(PrivateDns.shopStays(noBlocker));
+    assertFalse(PrivateDns.shopStays(new JSONObject(p.toString()).put("shop", false)));
   }
 }

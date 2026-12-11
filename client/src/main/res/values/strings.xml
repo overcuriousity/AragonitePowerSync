@@ -290,4 +290,6 @@
     <string name="shop_state_off">The BOOX shop is blocked.</string>
     <string name="shop_turn_on">Allow shop</string>
     <string name="shop_turn_off">Block shop</string>
+    <string name="blocker_live_mode">Private DNS now: %s</string>
+    <string name="blocker_manual_off_steps">PowerSync can\'t change Private DNS without the permission, so Turn off blocker can\'t undo it here. To turn the blocker off by hand, open Settings → Network → Private DNS and choose Off. Or grant the permission once over USB with this command:</string>
 </resources>

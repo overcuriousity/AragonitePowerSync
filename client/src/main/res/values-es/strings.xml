@@ -288,4 +288,6 @@
     <string name="shop_state_off">La tienda de BOOX está bloqueada.</string>
     <string name="shop_turn_on">Permitir tienda</string>
     <string name="shop_turn_off">Bloquear tienda</string>
+    <string name="blocker_live_mode">Private DNS ahora: %s</string>
+    <string name="blocker_manual_off_steps">PowerSync no puede cambiar Private DNS sin el permiso, así que Desactivar bloqueo no puede deshacerlo aquí. Para desactivar el bloqueo a mano, abre Ajustes → Red → Private DNS y elige Desactivado. O concede el permiso una vez por USB con este comando:</string>
 </resources>

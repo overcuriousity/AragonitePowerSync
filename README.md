@@ -42,7 +42,8 @@ other `boox.com` lookups fail. Grant the permission once over USB with
 `adb shell pm grant dev.aragonite.powersync.client android.permission.WRITE_SECURE_SETTINGS`,
 or set Private DNS to the resolver host by hand in Android settings. Turning the
 blocker off restores your previous Private DNS values offline, without the server.
-Return and Suspend turn it off first; Resume turns it back on. Turn the blocker off
+Return and Suspend turn it off first; Resume turns it back on, unless Private DNS
+was changed by hand in the meantime (PowerSync never overwrites a manual change). Turn the blocker off
 before uninstalling PowerSync; if the tablet has no network afterwards, run
 `adb shell settings put global private_dns_mode off`. Server setup and resolver
 details: [BOOX guide](../AragoniteAlexandriaServer/docs/guide/boox.md).

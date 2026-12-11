@@ -215,17 +215,23 @@ final class PowerSyncCoordinator {
         });
     }
     void enableBlocker(String host) {
-        run(R.string.progress_blocker, () -> { controller.enableBlocker(host); message = text(R.string.blocker_on); }, false);
+        run(R.string.progress_blocker, () -> {
+            try { controller.enableBlocker(host); message = text(R.string.blocker_on); }
+            finally { try { closeOrphanedShop(); } catch (Exception ignored) {} } // never masks the enable error
+        }, false);
     }
     // Offline: Private DNS comes back without the server; only the shop flag is cleared there, best effort.
     void disableBlocker() {
         run(R.string.progress_blocker, () -> {
             message = controller.disableBlocker();
-            if (controller.privacy().optBoolean("shop")) {
-                clearServerFlagsLater(false);
-                controller.updatePrivacy("shop", false);
-            }
+            closeOrphanedShop();
         }, false);
+    }
+    // The shop stays tied to the server's resolver: once the blocker is off or points elsewhere, close it
+    // locally now and on the server best effort, never waiting for the network.
+    private void closeOrphanedShop() throws Exception {
+        JSONObject p = controller.privacy();
+        if (p.optBoolean("shop") && !PrivateDns.shopStays(p)) { controller.updatePrivacy("shop", false); clearServerFlagsLater(false); }
     }
     void testBlocker() {
         run(R.string.progress_checking, () -> {
