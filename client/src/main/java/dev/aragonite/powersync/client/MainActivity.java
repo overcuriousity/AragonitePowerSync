@@ -28,6 +28,7 @@ public final class MainActivity extends Activity implements PowerSyncCoordinator
     private ConnectionState.Screen lastScreen;
     private AlertDialog dialog;
     private PowerSyncCoordinator.Prompt shownPrompt;
+    private String blockerHostDraft = "";
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -107,7 +108,7 @@ public final class MainActivity extends Activity implements PowerSyncCoordinator
         boolean editing = "home".equals(page) && state.screen == ConnectionState.Screen.SETUP && !coordinator.hasDraft;
         if (editing) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        String key = page + state.screen + state.snapshot.toString() + coordinator.busy() + coordinator.hasDraft + coordinator.needsFreshCode + coordinator.checking + coordinator.endpointChanges + coordinator.endpointError + coordinator.statusError;
+        String key = page + state.screen + state.snapshot.toString() + coordinator.busy() + coordinator.hasDraft + coordinator.needsFreshCode + coordinator.checking + coordinator.endpointChanges + coordinator.endpointError + coordinator.statusError + coordinator.privacyStatus.toString();
         if (!key.equals(rendered)) {
             rendered = key; content.removeAllViews();
             if (!"home".equals(page)) button(R.string.back_home, () -> navigate("home"));
@@ -194,7 +195,55 @@ public final class MainActivity extends Activity implements PowerSyncCoordinator
             button(R.string.suspend_for_feedback, () -> showPrompt(new PowerSyncCoordinator.Prompt("suspend", null)));
         }
         if (state.canRestore) returnButton(state);
+        if (state.screen == ConnectionState.Screen.CONNECTED) privacy();
         button(R.string.technical_details, () -> navigate("details"));
+    }
+    private void privacy() {
+        JSONObject p = coordinator.privacyStatus;
+        // Firmware: the data host only; its own prompt explains the restart.
+        boolean firmware = p.optBoolean("firmware");
+        text(R.string.firmware_switch);
+        text(firmware ? R.string.firmware_state_on : R.string.firmware_state_off);
+        button(firmware ? R.string.firmware_turn_off : R.string.firmware_turn_on, () -> showPrompt(new PowerSyncCoordinator.Prompt("firmware", !firmware)));
+        // Blocker: Private DNS as the system reports it.
+        text(R.string.blocker_switch);
+        boolean on = !p.isNull("blockerHost") && p.has("blockerHost");
+        String resolver = p.optString("serverResolverHost", "");
+        if (p.optBoolean("changedOutside")) text(R.string.blocker_changed_outside);
+        String mode = p.isNull("mode") ? getString(R.string.blocker_live_none) : p.optString("mode");
+        String specifier = p.isNull("specifier") ? "" : p.optString("specifier");
+        text(getString(R.string.blocker_live, mode, specifier.isEmpty() ? getString(R.string.blocker_live_none) : specifier));
+        if (!on) {
+            EditText host = input(R.string.blocker_host_hint, false, blockerHostDraft.isEmpty() ? resolver : blockerHostDraft);
+            TextView warning = new TextView(this); warning.setText(R.string.blocker_not_server_resolver); warning.setTextSize(17); warning.setPadding(0, dp(8), 0, dp(8));
+            content.addView(warning);
+            Runnable refresh = () -> warning.setVisibility(PrivateDns.isServerResolver(host.getText().toString().trim(), resolver) ? View.GONE : View.VISIBLE);
+            refresh.run();
+            host.addTextChangedListener(watch(value -> { blockerHostDraft = value; refresh.run(); }));
+            button(R.string.blocker_turn_on, () -> showPrompt(new PowerSyncCoordinator.Prompt("blocker-on", host.getText().toString().trim())));
+            if (!p.optBoolean("canWrite")) {
+                String command = "adb shell pm grant dev.aragonite.powersync.client android.permission.WRITE_SECURE_SETTINGS";
+                text(R.string.blocker_permission_steps);
+                text(command);
+                button(R.string.copy_command, () -> {
+                    android.content.ClipboardManager clipboard = (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("adb", command));
+                    coordinator.showMessage(getString(R.string.command_copied));
+                });
+                button(R.string.open_network_settings, () -> startActivity(new Intent(Settings.ACTION_WIRELESS_SETTINGS)));
+                text(getString(R.string.blocker_manual_steps, blockerHostDraft.isEmpty() ? (resolver.isEmpty() ? getString(R.string.blocker_host_hint) : resolver) : blockerHostDraft));
+            }
+        } else {
+            text(R.string.blocker_uninstall_warning);
+            button(R.string.blocker_test, coordinator::testBlocker);
+            button(R.string.blocker_turn_off, coordinator::disableBlocker);
+            if (PrivateDns.isServerResolver(p.optString("blockerHost"), resolver)) {
+                boolean shop = p.optBoolean("shop");
+                text(R.string.shop_switch);
+                text(shop ? R.string.shop_state_on : R.string.shop_state_off);
+                button(shop ? R.string.shop_turn_off : R.string.shop_turn_on, () -> coordinator.setShop(!shop));
+            }
+        }
     }
     // An interrupted suspension is finished by the same guarded return.
     private void returnButton(ConnectionState state) {
@@ -274,6 +323,14 @@ public final class MainActivity extends Activity implements PowerSyncCoordinator
                 .setPositiveButton(R.string.end_suspension, (d, w) -> { shownPrompt = null; coordinator.endSuspension(); });
             case "endpoints" -> builder.setTitle(R.string.update_available).setMessage(R.string.update_confirmation)
                 .setPositiveButton(R.string.action_update, (d, w) -> { shownPrompt = null; coordinator.updateEndpoints(); });
+            case "firmware" -> {
+                boolean target = (Boolean)prompt.data;
+                builder.setTitle(R.string.dialog_firmware_title)
+                    .setMessage(getString(R.string.dialog_firmware_message, getString(R.string.firmware_restart_needed)))
+                    .setPositiveButton(target ? R.string.firmware_turn_on : R.string.firmware_turn_off, (d, w) -> { shownPrompt = null; coordinator.setFirmware(target); });
+            }
+            case "blocker-on" -> builder.setTitle(R.string.dialog_blocker_title).setMessage(R.string.dialog_blocker_message)
+                .setPositiveButton(R.string.blocker_turn_on, (d, w) -> { shownPrompt = null; coordinator.enableBlocker((String)prompt.data); });
             case "audio-list" -> {
                 JSONArray items = (JSONArray)prompt.data;
                 String[] labels = new String[items.length()];
