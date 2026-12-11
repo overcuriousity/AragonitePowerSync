@@ -200,7 +200,12 @@ final class PowerSyncCoordinator {
         // Read-only and independent: an unreachable server cannot delay offline restoration.
         checks.execute(() -> {
             int count = 0; String failure = "";
-            try { count = controller.endpointPlan().getJSONArray("changes").length(); }
+            try {
+                JSONObject plan = controller.endpointPlan();
+                count = plan.getJSONArray("changes").length();
+                String host = plan.optString("resolverHost", "");
+                if (!host.equals(controller.privacy().optString("serverResolverHost"))) controller.updatePrivacy("serverResolverHost", host);
+            }
             catch (Exception e) { failure = error(e); }
             int result = count; String problem = failure;
             main.post(() -> {
@@ -216,6 +221,9 @@ final class PowerSyncCoordinator {
     }
     void updateEndpoints() {
         run(R.string.progress_updating, () -> { message = controller.applyEndpointUpdate(); endpointChanges = 0; }, false);
+    }
+    void setFirmware(boolean allowed) {
+        run(R.string.progress_updating, () -> { message = controller.setFirmwareAllowed(allowed); endpointChanges = 0; }, false);
     }
     void recoveryStatus() {
         run(R.string.progress_checking_server, () -> { message = controller.recoveryStatus().optString("summary", text(R.string.recovery_status_default)); }, false);

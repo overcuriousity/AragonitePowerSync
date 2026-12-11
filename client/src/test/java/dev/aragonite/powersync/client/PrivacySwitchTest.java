@@ -1,0 +1,71 @@
+package dev.aragonite.powersync.client;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.fail;
+
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.Test;
+
+public class PrivacySwitchTest {
+    private final List<String> calls = new ArrayList<>();
+
+    private PrivacySwitch.Server server(Exception failOn, boolean failRevert) {
+        return body -> {
+            boolean value = body.getBoolean("firmware");
+            calls.add("server firmware=" + value);
+            if (failOn != null && calls.size() == 1) throw failOn;
+            if (failRevert && calls.size() > 1) throw new IllegalStateException("revert");
+        };
+    }
+
+    private PrivacySwitch.Device device(Exception failure) {
+        return allowed -> {
+            calls.add("device " + allowed);
+            if (failure != null) throw failure;
+        };
+    }
+
+    @Test
+    public void serverFirstThenDevice() throws Exception {
+        PrivacySwitch.setFirmware(true, server(null, false), device(null));
+        assertEquals(List.of("server firmware=true", "device true"), calls);
+    }
+
+    @Test
+    public void serverFailureLeavesDeviceUntouched() {
+        Exception failure = new Exception("server");
+        try {
+            PrivacySwitch.setFirmware(true, server(failure, false), device(null));
+            fail("expected the server failure");
+        } catch (Exception e) {
+            assertSame(failure, e);
+        }
+        assertEquals(List.of("server firmware=true"), calls);
+    }
+
+    @Test
+    public void deviceFailureRevertsServer() {
+        Exception failure = new Exception("device");
+        try {
+            PrivacySwitch.setFirmware(true, server(null, false), device(failure));
+            fail("expected the device failure");
+        } catch (Exception e) {
+            assertSame(failure, e);
+        }
+        assertEquals(List.of("server firmware=true", "device true", "server firmware=false"), calls);
+    }
+
+    @Test
+    public void revertFailureStillThrowsDeviceError() {
+        Exception failure = new Exception("device");
+        try {
+            PrivacySwitch.setFirmware(true, server(null, true), device(failure));
+            fail("expected the device failure");
+        } catch (Exception e) {
+            assertSame(failure, e);
+        }
+        assertEquals(List.of("server firmware=true", "device true", "server firmware=false"), calls);
+    }
+}

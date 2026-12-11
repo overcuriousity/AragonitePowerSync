@@ -171,6 +171,7 @@
     <string name="progress_checking">Comprobando la configuración del dispositivo…</string>
     <string name="progress_enrolling">Conectando este dispositivo…</string>
     <string name="progress_updating">Actualizando la configuración del servidor…</string>
+    <string name="firmware_restart_needed">Reinicia la tableta para que todas las aplicaciones de BOOX usen el cambio.</string>
     <string name="progress_checking_server">Comprobando el servidor…</string>
     <string name="error_connection_changed">La cuenta o la configuración del servidor ha cambiado, o una operación necesita recuperación. Actualiza el estado y revisa Solución de problemas antes de continuar.</string>
     <string name="error_sync_readback">No se pudo verificar que la sincronización esté activada. Actualiza el estado del dispositivo antes de volver a intentarlo.</string>

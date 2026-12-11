@@ -173,6 +173,7 @@
     <string name="progress_checking">Checking device settings…</string>
     <string name="progress_enrolling">Connecting this device…</string>
     <string name="progress_updating">Updating server configuration…</string>
+    <string name="firmware_restart_needed">Restart the tablet so every BOOX app uses the change.</string>
     <string name="progress_checking_server">Checking the server…</string>
     <string name="error_connection_changed">The account or server configuration changed, or an operation needs recovery. Refresh the status and review Troubleshooting before continuing.</string>
     <string name="error_sync_readback">Could not verify that sync is enabled. Refresh the device status before trying again.</string>
