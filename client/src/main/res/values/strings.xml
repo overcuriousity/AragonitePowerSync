@@ -243,4 +243,6 @@
     <string name="button_restart_library">Restart Library sync</string>
     <string name="library_restart_sent">Asked BOOX to restart Library sync. Entries may take a minute to appear.</string>
     <string name="error_library_restart_unavailable">This BOOX version does not offer the Library sync restart PowerSync expects. Open the BOOX Library and accept its sync prompt instead.</string>
+    <string name="error_private_dns_readback">Private DNS did not keep the change. Check the adb permission and try again.</string>
+    <string name="error_private_dns_host">Enter a valid host name such as dns.example.org, without https:// or a port.</string>
 </resources>

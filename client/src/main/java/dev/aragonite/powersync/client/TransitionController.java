@@ -208,8 +208,7 @@ final class TransitionController {
   }
   int n=plan.getJSONArray("changes").length();return context.getResources().getQuantityString(R.plurals.endpoints_updated,n,n);
  }
- // Until PrivateDns.host exists (B4): a plain hostname shape check; anything else is ignored.
- private static String resolverHost(JSONObject reply){String h=reply.optString("resolverHost","");return h.matches("[a-z0-9.-]{1,253}")?h:"";}
+  private static String resolverHost(JSONObject reply){try{return PrivateDns.host(reply.optString("resolverHost",""));}catch(UserError e){return "";}}
  JSONObject privacy()throws Exception {JSONObject p=state.read("privacy");return p!=null?p:new JSONObject().put("firmware",false).put("shop",false).put("serverResolverHost","");}
  void savePrivacy(JSONObject p)throws Exception {state.write("privacy",p);}
  // One read-modify-write at a time: the endpoint check and the switch both update this file.

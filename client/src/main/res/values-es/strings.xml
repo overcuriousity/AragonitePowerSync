@@ -241,4 +241,6 @@
     <string name="button_restart_library">Reiniciar la sincronización de la biblioteca</string>
     <string name="library_restart_sent">Se pidió a BOOX que reinicie la sincronización de la biblioteca. Las entradas pueden tardar un minuto en aparecer.</string>
     <string name="error_library_restart_unavailable">Esta versión de BOOX no ofrece el reinicio de sincronización de la biblioteca que PowerSync espera. Abre la biblioteca de BOOX y acepta su aviso de sincronización.</string>
+    <string name="error_private_dns_readback">Private DNS no conservó el cambio. Revisa el permiso de adb e inténtalo de nuevo.</string>
+    <string name="error_private_dns_host">Introduce un nombre de host válido, como dns.example.org, sin https:// ni puerto.</string>
 </resources>
