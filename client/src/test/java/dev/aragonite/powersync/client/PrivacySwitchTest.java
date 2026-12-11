@@ -106,4 +106,32 @@ public class PrivacySwitchTest {
         }
         assertEquals(List.of("server firmware=false", "get true", "save false", "device false", "save true", "server firmware=true"), calls);
     }
+
+    @Test
+    public void deviceFailureRevertsServerToTheStoredValue() {
+        Exception failure = new Exception("device");
+        try {
+            PrivacySwitch.setFirmware(true, server(null, false), store(true), device(failure));
+            fail("expected the device failure");
+        } catch (Exception e) {
+            assertSame(failure, e);
+        }
+        assertEquals(List.of("server firmware=true", "get true", "save true", "device true", "save true", "server firmware=true"), calls);
+    }
+
+    @Test
+    public void storeFailureRevertsServerWithoutTouchingTheDevice() {
+        Exception failure = new Exception("store");
+        PrivacySwitch.Store broken = new PrivacySwitch.Store() {
+            public boolean get() { calls.add("get false"); return false; }
+            public void set(boolean allowed) throws Exception { calls.add("save " + allowed); throw failure; }
+        };
+        try {
+            PrivacySwitch.setFirmware(true, server(null, false), broken, device(null));
+            fail("expected the store failure");
+        } catch (Exception e) {
+            assertSame(failure, e);
+        }
+        assertEquals(List.of("server firmware=true", "get false", "save true", "server firmware=false"), calls);
+    }
 }

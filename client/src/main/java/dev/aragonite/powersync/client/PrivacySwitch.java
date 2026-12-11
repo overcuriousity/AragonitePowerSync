@@ -20,7 +20,8 @@ final class PrivacySwitch {
     }
 
     /** Server, then the saved choice, then the device. On failure after the server call the saved
-     * choice and then the server flag are reverted (both best effort) and the original error rethrown. */
+     * choice and then the server flag are reverted to the previous value (both best effort) and the original
+     * error rethrown. Without a store the previous value is taken to be {@code !allowed}. */
     static void setFirmware(boolean allowed, Server server, Store store, Device device) throws Exception {
         server.access(new JSONObject().put("firmware", allowed));
         boolean previous = !allowed;
@@ -41,7 +42,7 @@ final class PrivacySwitch {
                 }
             }
             try {
-                server.access(new JSONObject().put("firmware", !allowed));
+                server.access(new JSONObject().put("firmware", previous));
             } catch (Exception revert) {
                 e.addSuppressed(revert);
             }
