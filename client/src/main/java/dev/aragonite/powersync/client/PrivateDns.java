@@ -37,6 +37,9 @@ final class PrivateDns {
     if (h.isEmpty() || h.length() > 253) throw new UserError(R.string.error_private_dns_host);
     String[] labels = h.split("\\.", -1);
     if (labels.length < 2) throw new UserError(R.string.error_private_dns_host);
+    // Android's Private DNS needs a hostname its TLS certificate names: an IP address
+    // (all-digit top label, e.g. 9.9.9.9) fails validation and leaves the tablet without DNS.
+    if (labels[labels.length - 1].matches("[0-9]+")) throw new UserError(R.string.error_private_dns_host);
     for (String l : labels) {
       if (!l.matches("[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")) {
         throw new UserError(R.string.error_private_dns_host);

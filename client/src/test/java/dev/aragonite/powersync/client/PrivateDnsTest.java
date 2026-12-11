@@ -30,7 +30,8 @@ public class PrivateDnsTest {
   public void hostValidation() throws Exception {
     assertEquals("dns.example.org", PrivateDns.host(" DNS.Example.ORG "));
     String[] bad = {"", "localhost", "https://dns.example", "dns.example:853", "a..b",
-        "a".repeat(64) + ".example", "-a.example", "dns.example/x"};
+        "a".repeat(64) + ".example", "-a.example", "dns.example/x", "9.9.9.9", "1.1.1.1", "10.0.0.53"};
+    assertEquals("dns9.quad9.net", PrivateDns.host("dns9.quad9.net"));
     for (String b : bad) {
       try {
         PrivateDns.host(b);
