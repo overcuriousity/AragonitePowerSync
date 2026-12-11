@@ -245,4 +245,19 @@
     <string name="error_library_restart_unavailable">This BOOX version does not offer the Library sync restart PowerSync expects. Open the BOOX Library and accept its sync prompt instead.</string>
     <string name="error_private_dns_readback">Private DNS did not keep the change. Check the adb permission and try again.</string>
     <string name="error_private_dns_host">Enter a valid host name such as dns.example.org, without https:// or a port.</string>
+    <string name="error_blocker_needs_permission">PowerSync can\'t change Private DNS yet. Grant the permission over USB with the command below, or set Private DNS by hand.</string>
+    <string name="error_blocker_manual_undo">PowerSync can\'t change Private DNS. Open Settings → Network → Private DNS and turn it off.</string>
+    <string name="error_return_blocker_manual_undo">Turn the BOOX blocker off first: open Settings → Network → Private DNS and turn it off, then return again. Nothing was changed.</string>
+    <string name="error_shop_needs_blocker">Turn on the BOOX blocker with your server\'s resolver first.</string>
+    <string name="progress_blocker">Changing Private DNS…</string>
+    <string name="blocker_result_blocked">BOOX is blocked: en-lon.boox.com does not resolve, and your server does.</string>
+    <string name="blocker_result_not_blocked">BOOX is not blocked: en-lon.boox.com still resolves.</string>
+    <string name="blocker_result_no_dns">No name resolves at all. Check that the resolver can be reached, or turn the blocker off.</string>
+    <string name="blocker_on">The BOOX blocker is on.</string>
+    <string name="blocker_off">The BOOX blocker is off. Private DNS is back to its previous setting.</string>
+    <string name="blocker_left_changed">The BOOX blocker is off. Private DNS was changed outside PowerSync, so it was left as it is.</string>
+    <string name="shop_allowed">The BOOX shop is allowed.</string>
+    <string name="shop_blocked">The BOOX shop is blocked again.</string>
+    <string name="resume_blocker_failed">The BOOX blocker could not be turned back on. Turn it on again in Manage connection.</string>
+    <string name="resume_blocker_needs_permission">The BOOX blocker was not turned back on because PowerSync can\'t change Private DNS. Grant the permission or set Private DNS by hand.</string>
 </resources>

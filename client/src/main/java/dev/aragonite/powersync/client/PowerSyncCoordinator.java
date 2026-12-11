@@ -35,6 +35,7 @@ final class PowerSyncCoordinator {
     private Observer observer;
     ConnectionState connection;
     String message = "", statusError = "", endpointError = "";
+    JSONObject privacyStatus = new JSONObject();
     int progressResource;
     private String locale = "";
     String pendingServer = "", draftServer = "", draftCode = "";
@@ -76,8 +77,16 @@ final class PowerSyncCoordinator {
             needsFreshCode = pending != null && !hasDraft && connection.screen != ConnectionState.Screen.ENROLLED;
             pendingServer = pending == null ? "" : pending.optString("server");
         } catch (Exception e) { statusError = error(e); hasDraft = false; needsFreshCode = false; }
+        // The privacy file plus Private DNS as the system reports it; never fails the status read.
+        try {
+            JSONObject merged = new JSONObject(controller.privacy().toString()), blocker = controller.blockerStatus();
+            for (java.util.Iterator<String> keys = blocker.keys(); keys.hasNext(); ) { String key = keys.next(); merged.put(key, blocker.get(key)); }
+            privacyStatus = merged;
+        } catch (Exception e) { privacyStatus = new JSONObject(); if (statusError.isEmpty()) statusError = error(e); }
     }
-    private void run(int progressId, Task task, boolean checkAfter) {
+    private void run(int progressId, Task task, boolean checkAfter) { run(progressId, task, checkAfter, null); }
+    /** {@code after} runs on the main thread once the task has succeeded; it must not block. */
+    private void run(int progressId, Task task, boolean checkAfter, Runnable after) {
         if (busy()) return;
         generation++;
         progressResource = progressId;
@@ -85,6 +94,7 @@ final class PowerSyncCoordinator {
             try { task.run(); } finally { readStatus(); }
         }, failure -> {
             if (failure != null) { prompt = null; message = error(failure); }
+            else if (after != null) after.run();
             progressResource = 0;
             if (connection == null || connection.screen != ConnectionState.Screen.CONNECTED) endpointChanges = 0;
             changed();
@@ -170,22 +180,61 @@ final class PowerSyncCoordinator {
             // An interrupted suspension finished here is still a suspension.
             JSONObject journal = controller.state.read("transition");
             message = text(journal != null && "suspended".equals(journal.optString("phase")) ? R.string.suspend_complete : R.string.restore_complete);
-        }, false);
+        }, false, this::clearServerFlags);
     }
     void suspend() {
         run(R.string.progress_restoring, () -> {
             controller.suspend(); controller.state.delete("pending-setup");
             message = text(R.string.suspend_complete);
-        }, false);
+        }, false, this::clearServerFlags);
     }
     void resumeFromSuspension() {
         run(R.string.progress_connecting, () -> {
             boolean observed = controller.resumeFromSuspension();
             message = text(observed ? R.string.resume_complete_sync_observed : R.string.connection_complete);
+            JSONObject journal = controller.state.read("transition");
+            String blocker = journal == null ? "" : journal.optString("blockerResume");
+            if ("failed".equals(blocker)) message += "\n" + text(R.string.resume_blocker_failed);
+            else if ("needs_permission".equals(blocker)) message += "\n" + text(R.string.resume_blocker_needs_permission);
         }, true);
     }
     void endSuspension() {
-        run(R.string.progress_checking, () -> { controller.endSuspension(); message = text(R.string.suspension_ended); }, false);
+        run(R.string.progress_checking, () -> { controller.endSuspension(); message = text(R.string.suspension_ended); }, false, this::clearServerFlags);
+    }
+    // Fire and forget after Return, Suspend or ending a suspension: those must work offline, so they never wait for this.
+    private void clearServerFlags() { clearServerFlagsLater(true); }
+    /** Best effort on {@code checks}: shop off, and firmware off too when asked. Failures are ignored. */
+    private void clearServerFlagsLater(boolean firmware) {
+        checks.execute(() -> {
+            try {
+                if (controller.state.read("profile") == null) return;
+                JSONObject body = new JSONObject().put("shop", false);
+                if (firmware) body.put("firmware", false);
+                controller.serverAccess(body);
+            } catch (Exception ignored) {}
+        });
+    }
+    void enableBlocker(String host) {
+        run(R.string.progress_blocker, () -> { controller.enableBlocker(host); message = text(R.string.blocker_on); }, false);
+    }
+    // Offline: Private DNS comes back without the server; only the shop flag is cleared there, best effort.
+    void disableBlocker() {
+        run(R.string.progress_blocker, () -> {
+            message = controller.disableBlocker();
+            if (controller.privacy().optBoolean("shop")) {
+                clearServerFlagsLater(false);
+                controller.updatePrivacy("shop", false);
+            }
+        }, false);
+    }
+    void testBlocker() {
+        run(R.string.progress_checking, () -> {
+            String result = controller.testBlocker();
+            message = text("blocked".equals(result) ? R.string.blocker_result_blocked : "no_dns".equals(result) ? R.string.blocker_result_no_dns : R.string.blocker_result_not_blocked);
+        }, false);
+    }
+    void setShop(boolean allowed) {
+        run(R.string.progress_checking_server, () -> { controller.setShopAllowed(allowed); message = text(allowed ? R.string.shop_allowed : R.string.shop_blocked); }, false);
     }
     void restartLibrarySync() {
         run(R.string.status_working, () -> { controller.restartLibrarySync(); message = text(R.string.library_restart_sent); }, false);

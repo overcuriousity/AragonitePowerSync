@@ -23,6 +23,13 @@ final class PrivateDns {
 
   enum Restore { RESTORED, LEFT_CHANGED, NEEDS_MANUAL, NOTHING_SAVED }
 
+  /** The saved values ({@code baseline.privateDns}); {@code set(null)} removes them. */
+  interface Saved {
+    JSONObject get() throws Exception;
+
+    void set(JSONObject value) throws Exception;
+  }
+
   private PrivateDns() {}
 
   static String host(String input) throws UserError {
@@ -85,5 +92,58 @@ final class PrivateDns {
   static boolean isServerResolver(String host, String serverResolverHost) {
     return host != null && serverResolverHost != null && !host.isEmpty()
         && !serverResolverHost.isEmpty() && host.equalsIgnoreCase(serverResolverHost);
+  }
+
+  /**
+   * Like {@link #restore}, but a restore that fails partway counts as NEEDS_MANUAL: a retry
+   * could otherwise see the half-written values as a manual change and give up on them.
+   */
+  static Restore restoreOrManual(Settings s, JSONObject saved) {
+    try {
+      return restore(s, saved);
+    } catch (Exception e) {
+      return Restore.NEEDS_MANUAL;
+    }
+  }
+
+  /**
+   * Saves the current values before any write (or, when a blocker is already on, keeps the
+   * original values and updates only the host), then enables. On failure the settings are
+   * restored when possible, and the saved values always describe what the tablet now holds.
+   * Returns the saved values.
+   */
+  static JSONObject turnOn(Settings s, Saved b, String host) throws Exception {
+    JSONObject previous = b.get();
+    JSONObject next =
+        previous == null ? saved(s, host) : new JSONObject(previous.toString()).put("host", host);
+    b.set(next);
+    try {
+      enable(s, host);
+    } catch (Exception e) {
+      try {
+        switch (restoreOrManual(s, next)) {
+          case RESTORED -> b.set(null); // back to the values from before the first turnOn
+          case LEFT_CHANGED -> b.set(previous); // the new host never took effect
+          default -> {} // the new host may be live: keep its saved values for Off
+        }
+      } catch (Exception r) {
+        e.addSuppressed(r);
+      }
+      throw e;
+    }
+    return next;
+  }
+
+  /** Offline Off: restores the saved values, or leaves a manual change alone. */
+  static Restore turnOff(Settings s, Saved b) throws Exception {
+    Restore r = restoreOrManual(s, b.get());
+    if (r == Restore.RESTORED || r == Restore.LEFT_CHANGED) b.set(null);
+    return r;
+  }
+
+  /** The Test button: en-lon must fail to resolve while the server's own host still resolves. */
+  static String testResult(boolean booxResolves, boolean serverResolves) {
+    if (booxResolves) return "not_blocked";
+    return serverResolves ? "blocked" : "no_dns";
   }
 }

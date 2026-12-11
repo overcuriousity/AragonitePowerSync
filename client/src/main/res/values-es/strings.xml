@@ -243,4 +243,19 @@
     <string name="error_library_restart_unavailable">Esta versión de BOOX no ofrece el reinicio de sincronización de la biblioteca que PowerSync espera. Abre la biblioteca de BOOX y acepta su aviso de sincronización.</string>
     <string name="error_private_dns_readback">Private DNS no conservó el cambio. Revisa el permiso de adb e inténtalo de nuevo.</string>
     <string name="error_private_dns_host">Introduce un nombre de host válido, como dns.example.org, sin https:// ni puerto.</string>
+    <string name="error_blocker_needs_permission">PowerSync todavía no puede cambiar Private DNS. Concede el permiso por USB con el comando de abajo o configura Private DNS a mano.</string>
+    <string name="error_blocker_manual_undo">PowerSync no puede cambiar Private DNS. Abre Ajustes → Red → Private DNS y desactívalo.</string>
+    <string name="error_return_blocker_manual_undo">Desactiva primero el bloqueo de BOOX: abre Ajustes → Red → Private DNS, desactívalo y vuelve a intentarlo. No se ha cambiado nada.</string>
+    <string name="error_shop_needs_blocker">Activa primero el bloqueo de BOOX con el resolvedor de tu servidor.</string>
+    <string name="progress_blocker">Cambiando Private DNS…</string>
+    <string name="blocker_result_blocked">BOOX está bloqueado: en-lon.boox.com no se resuelve y tu servidor sí.</string>
+    <string name="blocker_result_not_blocked">BOOX no está bloqueado: en-lon.boox.com todavía se resuelve.</string>
+    <string name="blocker_result_no_dns">No se resuelve ningún nombre. Comprueba que el resolvedor sea accesible o desactiva el bloqueo.</string>
+    <string name="blocker_on">El bloqueo de BOOX está activado.</string>
+    <string name="blocker_off">El bloqueo de BOOX está desactivado. Private DNS vuelve a su configuración anterior.</string>
+    <string name="blocker_left_changed">El bloqueo de BOOX está desactivado. Private DNS se cambió fuera de PowerSync, así que se dejó como estaba.</string>
+    <string name="shop_allowed">La tienda de BOOX está permitida.</string>
+    <string name="shop_blocked">La tienda de BOOX vuelve a estar bloqueada.</string>
+    <string name="resume_blocker_failed">No se pudo volver a activar el bloqueo de BOOX. Actívalo de nuevo en Gestionar conexión.</string>
+    <string name="resume_blocker_needs_permission">El bloqueo de BOOX no se volvió a activar porque PowerSync no puede cambiar Private DNS. Concede el permiso o configura Private DNS a mano.</string>
 </resources>

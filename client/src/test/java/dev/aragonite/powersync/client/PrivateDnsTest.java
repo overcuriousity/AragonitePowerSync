@@ -11,12 +11,14 @@ public class PrivateDnsTest {
     final Map<String, String> values = new HashMap<>();
     final List<String> log = new ArrayList<>();
     boolean canWrite = true, dropWrites;
+    final Set<Integer> failAt = new HashSet<>(); // 1-based put numbers that store and then throw
 
     public String get(String key) { return values.get(key); }
 
-    public void put(String key, String value) {
+    public void put(String key, String value) throws Exception {
       log.add(key.replace("private_dns_", "") + "=" + value);
       if (!dropWrites) values.put(key, value);
+      if (failAt.contains(log.size())) throw new IllegalStateException("put failed");
     }
 
     public boolean canWrite() { return canWrite; }
@@ -107,5 +109,157 @@ public class PrivateDnsTest {
     assertFalse(PrivateDns.isServerResolver("", "dns.example"));
     assertFalse(PrivateDns.isServerResolver("dns.example", ""));
     assertFalse(PrivateDns.isServerResolver("a.example", "b.example"));
+  }
+
+  /** The saved values in the baseline; every change is logged into the shared settings log. */
+  static class FakeSaved implements PrivateDns.Saved {
+    JSONObject value;
+    final List<String> log;
+
+    FakeSaved(JSONObject initial, List<String> log) { value = initial; this.log = log; }
+
+    public JSONObject get() { return value; }
+
+    public void set(JSONObject v) {
+      log.add("baseline=" + (v == null ? "none" : v.optString("host")));
+      value = v;
+    }
+  }
+
+  @Test
+  public void restoreThrowsWhenWritesAreDropped() throws Exception {
+    FakeSettings s = new FakeSettings();
+    s.values.put(PrivateDns.MODE, "off");
+    JSONObject saved = PrivateDns.saved(s, "a.example");
+    PrivateDns.enable(s, "a.example");
+    s.dropWrites = true;
+    try {
+      PrivateDns.restore(s, saved);
+      fail();
+    } catch (UserError expected) {
+    }
+    assertEquals(PrivateDns.Restore.NEEDS_MANUAL, PrivateDns.restoreOrManual(s, saved));
+    assertEquals(PrivateDns.Live.BLOCKER, PrivateDns.live(s, "a.example"));
+  }
+
+  @Test
+  public void turnOnSavesBeforeAnyWrite() throws Exception {
+    FakeSettings s = new FakeSettings();
+    FakeSaved b = new FakeSaved(null, s.log);
+    JSONObject stored = PrivateDns.turnOn(s, b, "a.example");
+    assertEquals(Arrays.asList("baseline=a.example", "specifier=a.example", "mode=hostname"), s.log);
+    assertTrue(stored.isNull("mode"));
+    assertTrue(stored.isNull("specifier"));
+    assertSame(b.value, stored);
+  }
+
+  @Test
+  public void turnOnAgainKeepsTheOriginalValues() throws Exception {
+    FakeSettings s = new FakeSettings();
+    s.values.put(PrivateDns.MODE, "opportunistic");
+    FakeSaved b = new FakeSaved(null, s.log);
+    PrivateDns.turnOn(s, b, "a.example");
+    PrivateDns.turnOn(s, b, "b.example");
+    assertEquals("opportunistic", b.value.getString("mode"));
+    assertTrue(b.value.isNull("specifier"));
+    assertEquals("b.example", b.value.getString("host"));
+    assertEquals(PrivateDns.Restore.RESTORED, PrivateDns.turnOff(s, b));
+    assertEquals("opportunistic", s.get(PrivateDns.MODE));
+    assertNull(s.get(PrivateDns.SPECIFIER));
+    assertNull(b.value);
+  }
+
+  @Test
+  public void turnOnFailureBeforeAnyChangeDropsTheSavedValues() throws Exception {
+    FakeSettings s = new FakeSettings();
+    s.values.put(PrivateDns.MODE, "off");
+    s.dropWrites = true;
+    FakeSaved b = new FakeSaved(null, s.log);
+    try {
+      PrivateDns.turnOn(s, b, "a.example");
+      fail();
+    } catch (UserError expected) {
+    }
+    assertNull(b.value);
+    assertEquals("off", s.get(PrivateDns.MODE));
+  }
+
+  @Test
+  public void turnOnFailureAfterTheWriteRestores() throws Exception {
+    FakeSettings r = new FakeSettings();
+    r.values.put(PrivateDns.MODE, "off");
+    r.failAt.add(2); // the mode write lands, then reports failure
+    FakeSaved rb = new FakeSaved(null, new ArrayList<>());
+    try {
+      PrivateDns.turnOn(r, rb, "a.example");
+      fail();
+    } catch (IllegalStateException expected) {
+    }
+    assertNull(rb.value);
+    assertEquals("off", r.get(PrivateDns.MODE));
+    assertNull(r.get(PrivateDns.SPECIFIER));
+  }
+
+  @Test
+  public void turnOnFailureWithAFailedRestoreKeepsTheSavedValues() throws Exception {
+    FakeSettings s = new FakeSettings();
+    s.values.put(PrivateDns.MODE, "off");
+    s.failAt.addAll(Arrays.asList(2, 3));
+    FakeSaved b = new FakeSaved(null, new ArrayList<>());
+    try {
+      PrivateDns.turnOn(s, b, "a.example");
+      fail();
+    } catch (IllegalStateException expected) {
+    }
+    assertEquals("a.example", b.value.getString("host"));
+    assertEquals("off", b.value.getString("mode"));
+  }
+
+  @Test
+  public void repointFailureKeepsTheActiveBlocker() throws Exception {
+    FakeSettings s = new FakeSettings();
+    FakeSaved b = new FakeSaved(null, s.log);
+    PrivateDns.turnOn(s, b, "a.example");
+    s.dropWrites = true;
+    try {
+      PrivateDns.turnOn(s, b, "b.example");
+      fail();
+    } catch (UserError expected) {
+    }
+    assertEquals("a.example", b.value.getString("host"));
+    assertEquals(PrivateDns.Live.BLOCKER, PrivateDns.live(s, "a.example"));
+  }
+
+  @Test
+  public void turnOffOutcomes() throws Exception {
+    FakeSettings s = new FakeSettings();
+    FakeSaved b = new FakeSaved(null, s.log);
+    assertEquals(PrivateDns.Restore.NOTHING_SAVED, PrivateDns.turnOff(s, b));
+
+    PrivateDns.turnOn(s, b, "a.example");
+    s.canWrite = false;
+    assertEquals(PrivateDns.Restore.NEEDS_MANUAL, PrivateDns.turnOff(s, b));
+    assertNotNull(b.value);
+
+    s.canWrite = true;
+    s.dropWrites = true;
+    assertEquals(PrivateDns.Restore.NEEDS_MANUAL, PrivateDns.turnOff(s, b));
+    assertNotNull(b.value);
+
+    s.dropWrites = false;
+    s.values.put(PrivateDns.SPECIFIER, "mine.example");
+    s.log.clear();
+    assertEquals(PrivateDns.Restore.LEFT_CHANGED, PrivateDns.turnOff(s, b));
+    assertNull(b.value);
+    assertEquals(Arrays.asList("baseline=none"), s.log);
+    assertEquals("mine.example", s.get(PrivateDns.SPECIFIER));
+  }
+
+  @Test
+  public void testResult() {
+    assertEquals("blocked", PrivateDns.testResult(false, true));
+    assertEquals("no_dns", PrivateDns.testResult(false, false));
+    assertEquals("not_blocked", PrivateDns.testResult(true, true));
+    assertEquals("not_blocked", PrivateDns.testResult(true, false));
   }
 }
