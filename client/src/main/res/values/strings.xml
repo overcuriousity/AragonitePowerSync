@@ -114,6 +114,7 @@
     <string name="error_native_marker_changed_outside_powersync_inspect_before">Native marker changed outside PowerSync; inspect before updating</string>
     <string name="error_native_marker_changed_outside_powersync_preserve_it">Native marker changed outside PowerSync; preserve it before restoration</string>
     <string name="error_native_refresh_did_not_keep_the_updated">Native refresh did not keep the updated endpoints</string>
+    <string name="error_native_refresh_unavailable">BOOX\'s sync service couldn\'t refresh its server list, and the written entry didn\'t stay. Nothing else was changed.</string>
     <string name="error_native_refresh_replaced_the_enrolled_endpoints">Native refresh replaced the enrolled endpoints</string>
     <string name="error_native_refresh_selected_another_server">Native refresh selected another server</string>
     <string name="error_native_reply_exceeds_limit">Native reply exceeds limit</string>

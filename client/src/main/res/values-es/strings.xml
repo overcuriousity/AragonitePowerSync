@@ -112,6 +112,7 @@
     <string name="error_native_marker_changed_outside_powersync_inspect_before">El archivo marcador nativo cambió fuera de PowerSync; revísalo antes de actualizar</string>
     <string name="error_native_marker_changed_outside_powersync_preserve_it">El archivo marcador nativo cambió fuera de PowerSync; consérvalo antes de restaurar</string>
     <string name="error_native_refresh_did_not_keep_the_updated">La actualización nativa no conservó las nuevas direcciones</string>
+    <string name="error_native_refresh_unavailable">El servicio de sincronización de BOOX no pudo actualizar su lista de servidores y la entrada escrita no se mantuvo. No se cambió nada más.</string>
     <string name="error_native_refresh_replaced_the_enrolled_endpoints">La actualización nativa reemplazó las direcciones registradas</string>
     <string name="error_native_refresh_selected_another_server">La actualización nativa seleccionó otro servidor</string>
     <string name="error_native_reply_exceeds_limit">La respuesta nativa supera el límite</string>
